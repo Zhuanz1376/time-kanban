@@ -67,16 +67,8 @@
   });
   document.getElementById("enter-today").addEventListener("click", () => openPeriod("today"));
 
-  document.getElementById("open-pay").addEventListener("click", () => showPage("pay"));
   bindCharts();
   bindWallet();
-
-  document.getElementById("preview-ai").addEventListener("click", () => {
-    previewOn = true;
-    currentView = "today";
-    boardReady = false;
-    showPage("board");
-  });
 
   document.getElementById("anonymous").addEventListener("change", saveSettings);
   document.getElementById("consent").addEventListener("change", saveSettings);
@@ -452,7 +444,7 @@
   }
 
   function startValley() {
-    const valleyColors = ["#e2b15a", "#e07a4a", "#e07a93", "#c46bb8", "#8a74d6", "#d6c56a", "#6f9a55"];
+    const valleyColors = ["#b89258", "#b56a48", "#b56a7c", "#9a628f", "#7468a8", "#b0a468", "#5d7d4e"];
     const canvas = document.getElementById("valley");
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -579,12 +571,12 @@
         const drift = reducedMotion ? 0 : Math.sin(time * (0.00018 + bloom.depth * 0.00012) + bloom.phase) * (4 + bloom.depth * 4);
         const x = bloom.x + bloom.ox * depthScale + drift;
         const y = bloom.y + bloom.oy * depthScale + drift * 0.28;
-        ctx.globalAlpha = (0.12 + bloom.glow * 0.28) * (0.45 + bloom.depth * 0.28);
+        ctx.globalAlpha = (0.05 + bloom.glow * 0.1) * (0.35 + bloom.depth * 0.16);
         ctx.fillStyle = bloom.color;
         ctx.beginPath();
         ctx.arc(x, y, bloom.size * (bloom.kind === "orb" ? 2.4 : 1.6), 0, Math.PI * 2);
         ctx.fill();
-        drawBloom(x, y, bloom.size, bloom.phase + drift * 0.02, 0.28 + bloom.glow * (0.25 + bloom.depth * 0.2), bloom.kind, bloom.color);
+        drawBloom(x, y, bloom.size, bloom.phase + drift * 0.02, 0.14 + bloom.glow * 0.16, bloom.kind, bloom.color);
       });
       ctx.globalAlpha = 1;
       const shade = ctx.createRadialGradient(width * 0.5, height * 0.28, height * 0.05, width * 0.5, height * 0.42, height * 0.78);
@@ -680,8 +672,8 @@
     if (viewport) viewport.classList.toggle("is-intro", animate);
     document.getElementById("date-label").textContent = data.date_label;
     document.getElementById("range-label").textContent = data.range_label;
-    document.getElementById("demo-banner").hidden = !data.demo_data;
-    document.getElementById("collection-note").textContent = data.collection.note;
+    const localBadge = document.querySelector(".local-badge");
+    if (localBadge) localBadge.hidden = !!data.demo_data;
     document.getElementById("compare-title").textContent = data.comparison.label;
     countUp(totalEl, data.total_seconds, animate);
     renderLegend(data.categories, data.total_seconds);
@@ -795,10 +787,70 @@
     deltaEl.textContent = formatDelta(delta);
     deltaEl.classList.toggle("is-up", delta > 0);
     deltaEl.classList.toggle("is-down", delta < 0);
-    document.getElementById("compare-detail").textContent =
-      "到此刻 " + formatDuration(data.comparison.current_seconds) +
-      " · " + data.comparison.previous_label + " " + formatDuration(data.comparison.previous_seconds);
-    document.getElementById("fun-note").textContent = data.entertainment.text;
+    document.getElementById("compare-detail").textContent = situationLine(data);
+    document.getElementById("fun-note").textContent = data.demo_data ? "" : data.entertainment.text;
+    const bars = document.getElementById("compare-bars");
+    if (bars) {
+      bars.replaceChildren();
+      const current = data.comparison.current_seconds;
+      const previous = data.comparison.previous_seconds;
+      const max = Math.max(current, previous, 1);
+      [[ "这段", current, true ], [ data.comparison.previous_label, previous, false ]].forEach(([label, seconds, mark]) => {
+        const row = document.createElement("div");
+        row.className = "cmp-row";
+        const name = document.createElement("span");
+        name.textContent = label;
+        const track = document.createElement("span");
+        track.className = "cmp-track";
+        const fill = document.createElement("span");
+        fill.className = "cmp-fill";
+        if (mark) {
+          fill.classList.toggle("is-up", delta > 0);
+          fill.classList.toggle("is-down", delta < 0);
+        }
+        fill.style.width = (seconds / max) * 100 + "%";
+        track.appendChild(fill);
+        const time = document.createElement("span");
+        time.textContent = formatDuration(seconds);
+        row.append(name, track, time);
+        bars.appendChild(row);
+      });
+    }
+    drawSpark(data);
+  }
+
+  function situationLine(data) {
+    if (!data || data.demo_data) return "";
+    const ranked = data.categories.slice().sort((a, b) => b.seconds - a.seconds);
+    const top = ranked[0];
+    if (!top || !top.seconds) return "这一阵还很安静。";
+    const play = data.categories.find((item) => item.key === "entertainment");
+    let line = top.label + "占去了最多的时间。";
+    if (play && play.seconds > top.seconds * 0.35 && play.key !== top.key) line += "娱乐也穿插进来了。";
+    if (data.comparison.delta_seconds > 0) line += "比上一同期更满一些。";
+    else if (data.comparison.delta_seconds < 0) line += "比上一同期轻一些。";
+    return line;
+  }
+
+  function drawSpark(data) {
+    const svg = document.getElementById("spark");
+    const caption = document.getElementById("spark-caption");
+    if (!svg) return;
+    const series = data.trend && data.trend.length
+      ? data.trend.map((point) => point.seconds)
+      : data.categories.map((item) => item.seconds);
+    const max = Math.max(...series, 1);
+    const step = series.length > 1 ? 160 / (series.length - 1) : 0;
+    const points = series.map((value, index) => {
+      const x = 10 + index * step;
+      const y = 46 - (value / max) * 36;
+      return x.toFixed(1) + "," + y.toFixed(1);
+    }).join(" ");
+    svg.replaceChildren();
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    line.setAttribute("points", points);
+    svg.appendChild(line);
+    if (caption) caption.textContent = data.demo_data ? "" : "顺着时间看，哪里鼓起来，哪里安静。";
   }
 
   function renderRanking(items, animate) {
@@ -806,7 +858,7 @@
     if (!items.length) {
       const empty = document.createElement("li");
       empty.className = "empty";
-      empty.textContent = "还没有时长。在 macOS 上运行采集器，或先写入演示数据。";
+      empty.textContent = "还没有记下时长。";
       rankingEl.appendChild(empty);
       return;
     }
@@ -827,7 +879,9 @@
       hit.className = "bar-hit";
       const fill = document.createElement("div");
       fill.className = "bar-fill";
-      if (/^#[0-9a-fA-F]{6}$/.test(item.color)) fill.style.background = tuneColor(item.color);
+      const matched = latestReport && latestReport.categories.find((entry) => entry.key === item.category);
+      const swatch = (matched && matched.color) || item.color;
+      if (/^#[0-9a-fA-F]{6}$/.test(swatch)) fill.style.background = tuneColor(swatch);
       const width = (item.seconds / max) * 100 + "%";
       if (animate) {
         fill.style.transitionDelay = Math.min(index, 6) * 40 + "ms";
@@ -906,21 +960,7 @@
   }
 
   function renderAI(view) {
-    const show = view === "today";
-    aiCard.hidden = !show;
-    const locked = document.getElementById("ai-locked");
-    const preview = document.getElementById("ai-preview");
-    if (!show) return;
-    if (previewOn) {
-      locked.hidden = true;
-      preview.hidden = false;
-      typewrite(document.getElementById("ai-text"), PREVIEW_TEXT);
-    } else {
-      locked.hidden = false;
-      preview.hidden = true;
-      window.clearTimeout(typeTimer);
-      document.getElementById("ai-text").textContent = "";
-    }
+    aiCard.hidden = view !== "today";
   }
 
   function typewrite(el, text) {
@@ -1104,14 +1144,10 @@
   }
 
   async function loadBilling() {
-    try {
-      const billing = await fetchJson("/api/billing");
-      document.getElementById("pay-status").textContent = "未解锁";
-      document.getElementById("pay-message").textContent = billing.message;
-      document.getElementById("pay-button").disabled = true;
-    } catch (error) {
-      document.getElementById("pay-message").textContent = "读不到本机说明。支付仍然没有接入。";
-    }
+    const button = document.getElementById("pay-button");
+    if (button) button.disabled = true;
+    const status = document.getElementById("pay-status");
+    if (status) status.textContent = "锁定预览";
   }
 
   function formatDuration(total) {

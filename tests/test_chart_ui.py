@@ -38,7 +38,12 @@ class ChartUiTests(unittest.TestCase):
 
     def test_pay_button_stays_disabled(self):
         self.assertIn('id="pay-button" disabled', self.html)
-        self.assertIn('id="pay-capsule" disabled', self.html)
+        self.assertNotIn("pay-capsule", self.html)
+        self.assertNotIn("这些时长里包含演示数据", self.html)
+        self.assertNotIn("尚未接入支付宝", self.html)
+        self.assertNotIn("未解锁", self.html)
+        self.assertIn("查看详情", self.html)
+        self.assertIn("锁定的示例预览", self.html)
 
     def test_night_valley_theme_stays_local(self):
         bundle = (self.html + self.css + self.js).lower()
@@ -88,7 +93,7 @@ class ChartUiTests(unittest.TestCase):
         self.assertIn("wallet-card", self.html)
         self.assertIn('data-act="open"', self.html)
         self.assertIn('data-act="settings"', self.html)
-        self.assertIn('data-act="pay"', self.html)
+        self.assertNotIn('data-act="pay"', self.html)
 
     def test_tilt_stays_on_chart_cards_and_skips_reduced_motion(self):
         self.assertIn('".rank, .trend-seg, .donut-piece"', self.js)
