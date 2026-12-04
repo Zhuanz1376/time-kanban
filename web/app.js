@@ -452,31 +452,50 @@
   }
 
   function startValley() {
+    const valleyColors = ["#e2b15a", "#e07a4a", "#e07a93", "#c46bb8", "#8a74d6", "#d6c56a", "#6f9a55"];
     const canvas = document.getElementById("valley");
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     const pointer = { x: -9999, y: -9999 };
     const blooms = [];
+    function unit(index, salt) {
+      const roll = Math.sin(index * 12.9898 + salt) * 43758.5453;
+      return roll - Math.floor(roll);
+    }
     function seed() {
       blooms.length = 0;
       const width = window.innerWidth;
       const height = window.innerHeight;
-      for (let index = 0; index < 72; index += 1) {
-        const roll = Math.sin(index * 12.9898) * 43758.5453;
-        const unit = roll - Math.floor(roll);
-        const roll2 = Math.sin(index * 78.233) * 24634.6345;
-        const unit2 = roll2 - Math.floor(roll2);
-        blooms.push({
-          x: unit * width,
-          y: height * (0.42 + unit2 * 0.56),
-          size: 4 + (index % 5) * 1.6,
-          phase: index * 0.7,
-          kind: index % 3 === 0 ? "leaf" : "bloom",
-          ox: 0,
-          oy: 0,
-          glow: 0.34,
-        });
-      }
+      const plan = [
+        { count: 70, depth: 0, kind: "orb" },
+        { count: 46, depth: 1, kind: "moss" },
+        { count: 54, depth: 1, kind: "bloom" },
+        { count: 28, depth: 2, kind: "bloom" },
+        { count: 18, depth: 2, kind: "leaf" },
+      ];
+      let index = 0;
+      plan.forEach((group) => {
+        for (let n = 0; n < group.count; n += 1) {
+          const across = unit(index, 1.7);
+          const down = unit(index, 9.2);
+          const edge = Math.min(across, 1 - across);
+          const floor = group.depth === 0 ? 0.28 + down * 0.62 : 0.46 + down * 0.52 + edge * 0.08;
+          const size = group.depth === 0 ? 10 + unit(index, 3) * 28 : group.depth === 1 ? 7 + unit(index, 4) * 16 : 14 + unit(index, 5) * 22;
+          blooms.push({
+            x: across * width,
+            y: Math.min(0.98, floor) * height,
+            size: size,
+            phase: index * 0.37,
+            depth: group.depth,
+            kind: group.kind,
+            color: valleyColors[index % valleyColors.length],
+            ox: 0,
+            oy: 0,
+            glow: 0.4,
+          });
+          index += 1;
+        }
+      });
     }
     function resize() {
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -485,27 +504,32 @@
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       seed();
     }
-    function drawBloom(x, y, size, rot, alpha, kind) {
+    function drawBloom(x, y, size, rot, alpha, kind, color) {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rot);
       ctx.globalAlpha = alpha;
-      if (kind === "leaf") {
+      if (kind === "orb") {
         ctx.beginPath();
-        ctx.ellipse(0, 0, size * 0.32, size * 1.05, 0.5, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(214, 226, 196, 0.8)";
+        ctx.arc(0, 0, size, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+      } else if (kind === "moss" || kind === "leaf") {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, size * (kind === "moss" ? 1.4 : 0.42), size * (kind === "moss" ? 0.55 : 1.15), 0.4, 0, Math.PI * 2);
+        ctx.fillStyle = kind === "moss" ? "#2f6a45" : "#7ea35a";
         ctx.fill();
       } else {
         for (let petal = 0; petal < 5; petal += 1) {
           ctx.rotate((Math.PI * 2) / 5);
           ctx.beginPath();
-          ctx.ellipse(0, size * 0.42, size * 0.26, size * 0.52, 0, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(245, 239, 226, 0.88)";
+          ctx.ellipse(0, size * 0.46, size * 0.28, size * 0.55, 0, 0, Math.PI * 2);
+          ctx.fillStyle = color;
           ctx.fill();
         }
         ctx.beginPath();
-        ctx.arc(0, 0, size * 0.16, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255, 228, 176, 0.95)";
+        ctx.arc(0, 0, size * 0.18, 0, Math.PI * 2);
+        ctx.fillStyle = "#f3e2a2";
         ctx.fill();
       }
       ctx.restore();
@@ -514,13 +538,25 @@
       const width = window.innerWidth;
       const height = window.innerHeight;
       ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = "#0c0c0a";
+      const sky = ctx.createLinearGradient(0, 0, 0, height);
+      sky.addColorStop(0, "#070b09");
+      sky.addColorStop(0.42, "#102018");
+      sky.addColorStop(1, "#07110c");
+      ctx.fillStyle = sky;
       ctx.fillRect(0, 0, width, height);
-      ctx.fillStyle = "#121610";
+      ctx.fillStyle = "#163222";
       ctx.beginPath();
-      ctx.moveTo(0, height * 0.74);
-      ctx.quadraticCurveTo(width * 0.28, height * 0.58, width * 0.62, height * 0.7);
-      ctx.quadraticCurveTo(width * 0.82, height * 0.78, width, height * 0.6);
+      ctx.moveTo(0, height * 0.62);
+      ctx.quadraticCurveTo(width * 0.22, height * 0.4, width * 0.48, height * 0.58);
+      ctx.quadraticCurveTo(width * 0.72, height * 0.74, width, height * 0.48);
+      ctx.lineTo(width, height);
+      ctx.lineTo(0, height);
+      ctx.fill();
+      ctx.fillStyle = "#0d2418";
+      ctx.beginPath();
+      ctx.moveTo(0, height * 0.78);
+      ctx.quadraticCurveTo(width * 0.35, height * 0.6, width * 0.7, height * 0.8);
+      ctx.quadraticCurveTo(width * 0.86, height * 0.9, width, height * 0.7);
       ctx.lineTo(width, height);
       ctx.lineTo(0, height);
       ctx.fill();
@@ -528,29 +564,35 @@
         const dx = bloom.x - pointer.x;
         const dy = bloom.y - pointer.y;
         const dist = Math.hypot(dx, dy) || 1;
-        const reach = 150;
+        const reach = 120 + bloom.depth * 50;
+        const depthScale = 0.45 + bloom.depth * 0.4;
         if (!reducedMotion && dist < reach) {
-          const push = (1 - dist / reach) * 16;
+          const push = (1 - dist / reach) * 18 * depthScale;
           bloom.ox += (dx / dist) * push * 0.08;
           bloom.oy += (dy / dist) * push * 0.08;
-          bloom.glow += (0.95 - bloom.glow) * 0.12;
+          bloom.glow += (1 - bloom.glow) * 0.14;
         } else {
-          bloom.glow += (0.34 - bloom.glow) * 0.04;
+          bloom.glow += ((0.28 + bloom.depth * 0.12) - bloom.glow) * 0.04;
         }
         bloom.ox *= 0.94;
         bloom.oy *= 0.94;
-        const drift = reducedMotion ? 0 : Math.sin(time * 0.00028 + bloom.phase) * 7;
-        const x = bloom.x + bloom.ox + drift;
-        const y = bloom.y + bloom.oy + drift * 0.35;
-        const glow = ctx.createRadialGradient(x, y, 0, x, y, bloom.size * 5);
-        glow.addColorStop(0, "rgba(245, 239, 226, " + (bloom.glow * 0.28).toFixed(3) + ")");
-        glow.addColorStop(1, "rgba(245, 239, 226, 0)");
-        ctx.fillStyle = glow;
+        const drift = reducedMotion ? 0 : Math.sin(time * (0.00018 + bloom.depth * 0.00012) + bloom.phase) * (4 + bloom.depth * 4);
+        const x = bloom.x + bloom.ox * depthScale + drift;
+        const y = bloom.y + bloom.oy * depthScale + drift * 0.28;
+        ctx.globalAlpha = (0.12 + bloom.glow * 0.28) * (0.45 + bloom.depth * 0.28);
+        ctx.fillStyle = bloom.color;
         ctx.beginPath();
-        ctx.arc(x, y, bloom.size * 5, 0, Math.PI * 2);
+        ctx.arc(x, y, bloom.size * (bloom.kind === "orb" ? 2.4 : 1.6), 0, Math.PI * 2);
         ctx.fill();
-        drawBloom(x, y, bloom.size, bloom.phase + drift * 0.02, 0.35 + bloom.glow * 0.55, bloom.kind);
+        drawBloom(x, y, bloom.size, bloom.phase + drift * 0.02, 0.28 + bloom.glow * (0.25 + bloom.depth * 0.2), bloom.kind, bloom.color);
       });
+      ctx.globalAlpha = 1;
+      const shade = ctx.createRadialGradient(width * 0.5, height * 0.28, height * 0.05, width * 0.5, height * 0.42, height * 0.78);
+      shade.addColorStop(0, "rgba(5, 8, 7, 0.62)");
+      shade.addColorStop(0.42, "rgba(5, 8, 7, 0.28)");
+      shade.addColorStop(1, "rgba(5, 8, 7, 0)");
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, width, height);
       if (!reducedMotion) requestAnimationFrame(frame);
     }
     window.addEventListener("pointermove", (event) => {
