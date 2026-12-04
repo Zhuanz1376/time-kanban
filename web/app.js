@@ -10,6 +10,12 @@
   ];
 
   const HOLD_MS = 420;
+  const DISPLAY_COLOR = {
+    "#2f5bd0": "#9eb6ff",
+    "#0e8a74": "#5dcec0",
+    "#c47a14": "#e7b15a",
+    "#7c7590": "#c9c2d4",
+  };
   const VIEWS = ["today", "week", "month"];
   const PAGES = ["home", "board", "settings", "pay"];
   let introPlayed = false;
@@ -53,11 +59,12 @@
     selectView(button.dataset.view);
   });
 
-  document.querySelector(".pages").addEventListener("click", (event) => {
+  document.querySelector(".top").addEventListener("click", (event) => {
     const button = event.target.closest("[data-page]");
-    if (!button) return;
+    if (!button || button.disabled) return;
     showPage(button.dataset.page);
   });
+  document.getElementById("enter-today").addEventListener("click", () => openPeriod("today"));
 
   document.getElementById("open-pay").addEventListener("click", () => showPage("pay"));
   bindCharts();
@@ -81,6 +88,8 @@
   if (VIEWS.indexOf(hash) >= 0) currentView = hash;
   const initialPage = hash === "settings" || hash === "pay" ? hash : (hash === "board" || VIEWS.indexOf(hash) >= 0) ? "board" : "home";
   showPage(initialPage);
+  startValley();
+  window.setTimeout(revealUi, 900);
   VIEWS.forEach((view) => loadView(view));
 
   function motionOf(el) {
@@ -337,10 +346,147 @@
     return viewLoads[view];
   }
 
+  function tuneColor(color) {
+    if (!color) return color;
+    return DISPLAY_COLOR[String(color).toLowerCase()] || color;
+  }
+
   function paintWallet(data) {
     const el = document.getElementById("wallet-" + data.view);
     if (!el || typeof formatDuration !== "function") return;
     el.textContent = formatDuration(data.total_seconds);
+    revealUi();
+  }
+
+  let revealed = false;
+
+  function revealUi() {
+    if (revealed) return;
+    revealed = true;
+    const loader = document.getElementById("loader");
+    if (reducedMotion) {
+      if (loader) loader.remove();
+      document.body.classList.add("is-ready");
+      return;
+    }
+    document.body.classList.add("is-ready");
+    if (!loader) return;
+    loader.classList.add("is-leaving");
+    window.setTimeout(() => loader.remove(), 1000);
+  }
+
+  function startValley() {
+    const canvas = document.getElementById("valley");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const pointer = { x: -9999, y: -9999 };
+    const blooms = [];
+    function seed() {
+      blooms.length = 0;
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      for (let index = 0; index < 72; index += 1) {
+        const roll = Math.sin(index * 12.9898) * 43758.5453;
+        const unit = roll - Math.floor(roll);
+        const roll2 = Math.sin(index * 78.233) * 24634.6345;
+        const unit2 = roll2 - Math.floor(roll2);
+        blooms.push({
+          x: unit * width,
+          y: height * (0.42 + unit2 * 0.56),
+          size: 4 + (index % 5) * 1.6,
+          phase: index * 0.7,
+          kind: index % 3 === 0 ? "leaf" : "bloom",
+          ox: 0,
+          oy: 0,
+          glow: 0.34,
+        });
+      }
+    }
+    function resize() {
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(window.innerWidth * ratio);
+      canvas.height = Math.floor(window.innerHeight * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      seed();
+    }
+    function drawBloom(x, y, size, rot, alpha, kind) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.globalAlpha = alpha;
+      if (kind === "leaf") {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, size * 0.32, size * 1.05, 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(214, 226, 196, 0.8)";
+        ctx.fill();
+      } else {
+        for (let petal = 0; petal < 5; petal += 1) {
+          ctx.rotate((Math.PI * 2) / 5);
+          ctx.beginPath();
+          ctx.ellipse(0, size * 0.42, size * 0.26, size * 0.52, 0, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(245, 239, 226, 0.88)";
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 0.16, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 228, 176, 0.95)";
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    function frame(time) {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#0c0c0a";
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = "#121610";
+      ctx.beginPath();
+      ctx.moveTo(0, height * 0.74);
+      ctx.quadraticCurveTo(width * 0.28, height * 0.58, width * 0.62, height * 0.7);
+      ctx.quadraticCurveTo(width * 0.82, height * 0.78, width, height * 0.6);
+      ctx.lineTo(width, height);
+      ctx.lineTo(0, height);
+      ctx.fill();
+      blooms.forEach((bloom) => {
+        const dx = bloom.x - pointer.x;
+        const dy = bloom.y - pointer.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const reach = 150;
+        if (!reducedMotion && dist < reach) {
+          const push = (1 - dist / reach) * 16;
+          bloom.ox += (dx / dist) * push * 0.08;
+          bloom.oy += (dy / dist) * push * 0.08;
+          bloom.glow += (0.95 - bloom.glow) * 0.12;
+        } else {
+          bloom.glow += (0.34 - bloom.glow) * 0.04;
+        }
+        bloom.ox *= 0.94;
+        bloom.oy *= 0.94;
+        const drift = reducedMotion ? 0 : Math.sin(time * 0.00028 + bloom.phase) * 7;
+        const x = bloom.x + bloom.ox + drift;
+        const y = bloom.y + bloom.oy + drift * 0.35;
+        const glow = ctx.createRadialGradient(x, y, 0, x, y, bloom.size * 5);
+        glow.addColorStop(0, "rgba(245, 239, 226, " + (bloom.glow * 0.28).toFixed(3) + ")");
+        glow.addColorStop(1, "rgba(245, 239, 226, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(x, y, bloom.size * 5, 0, Math.PI * 2);
+        ctx.fill();
+        drawBloom(x, y, bloom.size, bloom.phase + drift * 0.02, 0.35 + bloom.glow * 0.55, bloom.kind);
+      });
+      if (!reducedMotion) requestAnimationFrame(frame);
+    }
+    window.addEventListener("pointermove", (event) => {
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+    });
+    window.addEventListener("resize", () => {
+      resize();
+      if (reducedMotion) frame(0);
+    });
+    resize();
+    frame(0);
   }
 
   function showPage(name, options) {
@@ -380,6 +526,7 @@
       }
     }
     pageReady = true;
+    document.body.dataset.page = name;
     closeQuick();
     if (name === "settings") loadSettings();
     if (name === "pay") loadBilling();
@@ -449,7 +596,7 @@
       const swatch = document.createElement("i");
       swatch.className = "swatch";
       swatch.setAttribute("aria-hidden", "true");
-      if (/^#[0-9a-fA-F]{6}$/.test(category.color)) swatch.style.background = category.color;
+      if (/^#[0-9a-fA-F]{6}$/.test(category.color)) swatch.style.background = tuneColor(category.color);
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = category.label;
@@ -514,7 +661,7 @@
       const slice = document.createElementNS("http://www.w3.org/2000/svg", "path");
       slice.setAttribute("class", "donut-slice" + (animate && !reducedMotion ? " is-growing" : ""));
       slice.setAttribute("d", d);
-      if (/^#[0-9a-fA-F]{6}$/.test(category.color)) slice.style.setProperty("--slice", category.color);
+      if (/^#[0-9a-fA-F]{6}$/.test(category.color)) slice.style.setProperty("--slice", tuneColor(category.color));
       const visual = document.createElementNS("http://www.w3.org/2000/svg", "g");
       visual.setAttribute("class", "donut-visual");
       visual.appendChild(slice);
@@ -562,7 +709,7 @@
       hit.className = "bar-hit";
       const fill = document.createElement("div");
       fill.className = "bar-fill";
-      if (/^#[0-9a-fA-F]{6}$/.test(item.color)) fill.style.background = item.color;
+      if (/^#[0-9a-fA-F]{6}$/.test(item.color)) fill.style.background = tuneColor(item.color);
       const width = (item.seconds / max) * 100 + "%";
       if (animate) {
         fill.style.transitionDelay = Math.min(index, 6) * 40 + "ms";
@@ -606,7 +753,7 @@
         const fill = document.createElement("span");
         fill.className = "seg-fill";
         const category = data.categories.find((item) => item.key === key);
-        if (category && /^#[0-9a-fA-F]{6}$/.test(category.color)) fill.style.setProperty("--bar", category.color);
+        if (category && /^#[0-9a-fA-F]{6}$/.test(category.color)) fill.style.setProperty("--bar", tuneColor(category.color));
         face.appendChild(fill);
         seg.appendChild(face);
         const seconds = (point.categories && point.categories[key]) || 0;

@@ -38,6 +38,23 @@ class ChartUiTests(unittest.TestCase):
 
     def test_pay_button_stays_disabled(self):
         self.assertIn('id="pay-button" disabled', self.html)
+        self.assertIn('id="pay-capsule" disabled', self.html)
+
+    def test_night_valley_theme_stays_local(self):
+        bundle = (self.html + self.css + self.js).lower()
+        self.assertIn("#f5efe2", self.css)
+        self.assertIn("#151510", self.css)
+        self.assertIn("看见时间。", self.html)
+        self.assertIn("记下你把时间花在哪里。", self.html)
+        self.assertIn("滚动查看", self.html)
+        self.assertIn('id="valley"', self.html)
+        self.assertIn("function startValley", self.js)
+        self.assertIn("pointer-events: none", self.css)
+        self.assertNotIn("fernhollow", bundle)
+        self.assertNotIn("gladeye", bundle)
+        self.assertNotIn("fonts.googleapis", bundle)
+        self.assertNotIn("three.js", bundle)
+        self.assertNotIn("cdn.", bundle)
 
     def test_slices_are_separate_and_bars_use_squircle(self):
         self.assertIn("capsuleArc", self.js)
