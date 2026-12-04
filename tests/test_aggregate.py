@@ -12,16 +12,16 @@ TZ = timezone(timedelta(hours=8))
 NOW = datetime(2026, 12, 4, 15, 0, tzinfo=TZ)
 
 
-def insert(conn, name, start, end, kind="app", origin="collector"):
+def insert(conn, name, start, end, kind="app", origin="collector", bundle_id="", host=""):
     seconds = int((end - start).total_seconds())
     conn.execute(
         """
         INSERT INTO sessions (
           app_name, bundle_id, kind, started_at, ended_at, last_seen_at,
-          duration_seconds, origin
-        ) VALUES (?, '', ?, ?, ?, ?, ?, ?)
+          duration_seconds, origin, host
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (name, kind, start.isoformat(), end.isoformat(), end.isoformat(), seconds, origin),
+        (name, bundle_id, kind, start.isoformat(), end.isoformat(), end.isoformat(), seconds, origin, host),
     )
     conn.commit()
 
@@ -54,7 +54,7 @@ class AggregateTests(unittest.TestCase):
         labels = [item["label"] for item in report["categories"]]
         self.assertEqual(labels, ["工作", "学习", "娱乐", "其他"])
         self.assertFalse(report["demo_data"])
-        self.assertFalse(report["collection"]["websites_collected"])
+        self.assertTrue(report["collection"]["websites_collected"])
 
     def test_override_changes_category_color_bucket(self):
         insert(self.conn, "Cursor", datetime(2026, 12, 4, 10, tzinfo=TZ), datetime(2026, 12, 4, 11, tzinfo=TZ))
@@ -73,27 +73,29 @@ class AggregateTests(unittest.TestCase):
         insert(self.conn, "Cursor", datetime(2026, 12, 4, 10, tzinfo=TZ), datetime(2026, 12, 4, 11, tzinfo=TZ))
         insert(
             self.conn,
-            "bilibili.com",
+            "Safari",
             datetime(2026, 12, 4, 11, tzinfo=TZ),
             datetime(2026, 12, 4, 11, 20, tzinfo=TZ),
-            kind="site",
+            bundle_id="com.apple.Safari",
+            host="bilibili.com",
         )
         insert(
             self.conn,
-            "youtube.com",
+            "Safari",
             datetime(2026, 12, 4, 11, 20, tzinfo=TZ),
             datetime(2026, 12, 4, 11, 30, tzinfo=TZ),
-            kind="site",
+            bundle_id="com.apple.Safari",
+            host="youtube.com",
         )
         report = aggregate(self.conn, "today", NOW)
         names = [item["display_name"] for item in report["ranking"]]
         self.assertIn("Cursor", names)
+        self.assertIn("Safari", names)
         self.assertNotIn("bilibili.com", names)
         self.assertNotIn("youtube.com", names)
-        site_rows = [item for item in report["ranking"] if item["kind"] == "site"]
-        self.assertEqual(len(site_rows), 1)
-        self.assertTrue(site_rows[0]["display_name"].startswith("网站 · "))
-        self.assertEqual(site_rows[0]["seconds"], 1800)
+        safari = next(item for item in report["ranking"] if item["display_name"] == "Safari")
+        self.assertEqual(safari["seconds"], 1800)
+        self.assertEqual(safari["sites"], [])
         dumped = str(report)
         self.assertNotIn("bilibili.com", dumped)
         self.assertNotIn("youtube.com", dumped)
@@ -104,8 +106,49 @@ class AggregateTests(unittest.TestCase):
         self.conn.commit()
         revealed = aggregate(self.conn, "today", NOW)
         revealed_names = [item["display_name"] for item in revealed["ranking"]]
-        self.assertIn("bilibili.com", revealed_names)
-        self.assertIn("youtube.com", revealed_names)
+        self.assertNotIn("bilibili.com", revealed_names)
+        self.assertNotIn("youtube.com", revealed_names)
+        safari = next(item for item in revealed["ranking"] if item["display_name"] == "Safari")
+        hosts = [site["display_name"] for site in safari["sites"]]
+        self.assertEqual(hosts, ["bilibili.com", "youtube.com"])
+        self.assertTrue(all(site["category"] == "unknown" for site in safari["sites"]))
+
+    def test_electron_bundles_stay_separate_and_helpers_join_the_parent(self):
+        insert(
+            self.conn,
+            "Electron",
+            datetime(2026, 12, 4, 10, tzinfo=TZ),
+            datetime(2026, 12, 4, 11, tzinfo=TZ),
+            bundle_id="com.workbuddy.workbuddy-ai",
+        )
+        insert(
+            self.conn,
+            "Electron",
+            datetime(2026, 12, 4, 11, tzinfo=TZ),
+            datetime(2026, 12, 4, 11, 10, tzinfo=TZ),
+            bundle_id="com.tencent.workbuddy.mac",
+        )
+        insert(
+            self.conn,
+            "WorkBuddy Computer Use",
+            datetime(2026, 12, 4, 11, 10, tzinfo=TZ),
+            datetime(2026, 12, 4, 11, 15, tzinfo=TZ),
+            bundle_id="com.tencent.workbuddy.computeruse",
+        )
+        insert(
+            self.conn,
+            "ima_viewer",
+            datetime(2026, 12, 4, 11, 15, tzinfo=TZ),
+            datetime(2026, 12, 4, 11, 20, tzinfo=TZ),
+            bundle_id="com.tencent.imamacviewer",
+        )
+        report = aggregate(self.conn, "today", NOW)
+        by_name = {item["display_name"]: item["seconds"] for item in report["ranking"]}
+        self.assertEqual(by_name["WorkBuddy AI"], 3600)
+        self.assertEqual(by_name["WorkBuddy"], 600 + 300)
+        self.assertEqual(by_name["ima"], 300)
+        self.assertNotIn("Electron", by_name)
+        self.assertNotIn("ima_viewer", by_name)
 
     def test_week_and_month_windows(self):
         insert(self.conn, "Cursor", datetime(2026, 11, 30, 10, tzinfo=TZ), datetime(2026, 11, 30, 11, tzinfo=TZ))

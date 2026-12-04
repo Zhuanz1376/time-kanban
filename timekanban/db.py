@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   ended_at TEXT NOT NULL,
   last_seen_at TEXT NOT NULL,
   duration_seconds INTEGER NOT NULL,
-  origin TEXT NOT NULL DEFAULT 'collector'
+  origin TEXT NOT NULL DEFAULT 'collector',
+  host TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS overrides (
@@ -46,7 +47,14 @@ def connect(path):
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=5000")
     conn.executescript(SCHEMA)
+    _ensure_session_columns(conn)
     return conn
+
+
+def _ensure_session_columns(conn):
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)")}
+    if "host" not in cols:
+        conn.execute("ALTER TABLE sessions ADD COLUMN host TEXT NOT NULL DEFAULT ''")
 
 
 def get_settings(conn):

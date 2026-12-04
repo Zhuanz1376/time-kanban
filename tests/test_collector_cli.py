@@ -1,6 +1,7 @@
 import unittest
 
 from timekanban.collector import APPLESCRIPT, PERMISSION_HELP, cli, parse_frontmost
+from timekanban.sites import browser_tab_script, classify_site, host_of
 
 
 class CollectorCliTests(unittest.TestCase):
@@ -24,6 +25,14 @@ class CollectorCliTests(unittest.TestCase):
         name, bundle = parse_frontmost("终端\tcom.apple.Terminal")
         self.assertEqual(name, "终端")
         self.assertEqual(bundle, "com.apple.Terminal")
+
+    def test_browser_tab_script_reads_the_front_url_only_when_asked(self):
+        script = browser_tab_script("com.apple.Safari")
+        self.assertIn("current tab", script)
+        self.assertIn("URL", script)
+        self.assertEqual(host_of("https://www.Example.com/watch"), "example.com")
+        self.assertEqual(host_of(""), "")
+        self.assertIsNone(classify_site("example.com"))
 
 
 if __name__ == "__main__":

@@ -45,6 +45,9 @@
   let focusCategory = null;
   let isolatedCategory = null;
   let latestReport = null;
+  let rankingRestOpen = false;
+  const openRankApps = new Set();
+  const RANK_LIMIT = 10;
   const chartTip = document.getElementById("chart-tip");
 
   const totalEl = document.getElementById("total");
@@ -863,46 +866,115 @@
       return;
     }
     const max = Math.max(...items.map((item) => item.seconds), 1);
-    items.forEach((item, index) => {
-      const row = document.createElement("li");
-      row.className = "rank";
-      row.dataset.flip = "rank-" + item.display_name;
-      row.dataset.cat = item.category;
-      row.dataset.tip = tipLine(item.display_name, item.seconds, totalSeconds());
-      row.tabIndex = 0;
+    const head = items.slice(0, RANK_LIMIT);
+    const rest = items.slice(RANK_LIMIT);
+    const visible = rankingRestOpen ? items : head;
+    visible.forEach((item, index) => appendRank(item, index, max, animate));
+    if (rest.length) {
+      const fold = document.createElement("li");
+      fold.className = "rank-fold";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "rank-more";
+      button.textContent = rankingRestOpen ? "收起" : "其余 " + rest.length + " 个";
+      button.addEventListener("click", () => {
+        rankingRestOpen = !rankingRestOpen;
+        renderRanking(items, false);
+      });
+      fold.appendChild(button);
+      rankingEl.appendChild(fold);
+    }
+  }
+
+  function appendRank(item, index, max, animate) {
+    const row = document.createElement("li");
+    row.className = "rank";
+    row.dataset.flip = "rank-" + item.display_name;
+    row.dataset.cat = item.category;
+    row.dataset.tip = tipLine(item.display_name, item.seconds, totalSeconds());
+    row.tabIndex = 0;
+    const sites = Array.isArray(item.sites) ? item.sites : [];
+    if (!sites.length) {
       row.setAttribute("role", "button");
       row.setAttribute("aria-label", row.dataset.tip);
-      const name = document.createElement("span");
-      name.className = "rank-name";
+    }
+    const name = document.createElement("span");
+    name.className = "rank-name";
+    const key = item.bundle_id || item.display_name;
+    if (sites.length) {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "rank-disclosure";
+      const open = openRankApps.has(key);
+      toggle.textContent = open ? "▾" : "▸";
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.setAttribute("aria-label", (open ? "收起 " : "展开 ") + item.display_name);
+      toggle.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (openRankApps.has(key)) openRankApps.delete(key);
+        else openRankApps.add(key);
+        renderRanking((latestReport && latestReport.ranking) || [], false);
+      });
+      name.append(toggle, document.createTextNode(item.display_name));
+    } else {
       name.textContent = item.display_name;
-      const hit = document.createElement("div");
-      hit.className = "bar-hit";
-      const fill = document.createElement("div");
-      fill.className = "bar-fill";
-      const matched = latestReport && latestReport.categories.find((entry) => entry.key === item.category);
-      const swatch = (matched && matched.color) || item.color;
-      if (/^#[0-9a-fA-F]{6}$/.test(swatch)) fill.style.background = tuneColor(swatch);
-      const width = (item.seconds / max) * 100 + "%";
-      if (animate) {
-        fill.style.transitionDelay = Math.min(index, 6) * 40 + "ms";
+    }
+    const hit = document.createElement("div");
+    hit.className = "bar-hit";
+    const fill = document.createElement("div");
+    fill.className = "bar-fill";
+    paintBar(fill, item, (item.seconds / max) * 100, animate, index);
+    hit.appendChild(fill);
+    const time = document.createElement("span");
+    time.className = "rank-time";
+    time.textContent = formatDuration(item.seconds);
+    const face = document.createElement("div");
+    face.className = "chart-face";
+    face.append(name, hit, time);
+    row.appendChild(face);
+    if (sites.length && openRankApps.has(key)) {
+      const list = document.createElement("ul");
+      list.className = "rank-sites";
+      const siteMax = Math.max(...sites.map((site) => site.seconds), 1);
+      sites.forEach((site) => {
+        const siteRow = document.createElement("li");
+        siteRow.className = "rank-site";
+        siteRow.dataset.cat = site.category;
+        const siteName = document.createElement("span");
+        siteName.className = "rank-name";
+        siteName.textContent = site.display_name;
+        const siteHit = document.createElement("div");
+        siteHit.className = "bar-hit";
+        const siteFill = document.createElement("div");
+        siteFill.className = "bar-fill";
+        paintBar(siteFill, site, (site.seconds / siteMax) * 100, false, 0);
+        siteHit.appendChild(siteFill);
+        const siteTime = document.createElement("span");
+        siteTime.className = "rank-time";
+        siteTime.textContent = formatDuration(site.seconds);
+        siteRow.append(siteName, siteHit, siteTime);
+        list.appendChild(siteRow);
+      });
+      row.appendChild(list);
+    }
+    rankingEl.appendChild(row);
+  }
+
+  function paintBar(fill, item, percent, animate, index) {
+    const matched = latestReport && latestReport.categories.find((entry) => entry.key === item.category);
+    const swatch = (matched && matched.color) || item.color;
+    if (/^#[0-9a-fA-F]{6}$/.test(swatch)) fill.style.background = tuneColor(swatch);
+    const width = percent + "%";
+    if (animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      fill.style.transitionDelay = Math.min(index, 6) * 40 + "ms";
+      requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            fill.style.width = width;
-          });
+          fill.style.width = width;
         });
-      } else {
-        fill.style.width = width;
-      }
-      hit.appendChild(fill);
-      const time = document.createElement("span");
-      time.className = "rank-time";
-      time.textContent = formatDuration(item.seconds);
-      const face = document.createElement("div");
-      face.className = "chart-face";
-      face.append(name, hit, time);
-      row.appendChild(face);
-      rankingEl.appendChild(row);
-    });
+      });
+    } else {
+      fill.style.width = width;
+    }
   }
 
   function renderTrend(data, animate) {

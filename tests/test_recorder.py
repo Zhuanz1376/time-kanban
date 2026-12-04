@@ -91,6 +91,18 @@ class RecorderTests(unittest.TestCase):
         self.assertEqual(stored[0]["duration_seconds"], 30)
         self.assertEqual(stored[1]["origin"], "collector")
 
+    def test_a_different_bundle_or_site_starts_a_new_session(self):
+        self.recorder.observe("Electron", "com.workbuddy.workbuddy-ai", now=at(10, 0, 0))
+        self.recorder.observe("Electron", "com.workbuddy.workbuddy-ai", now=at(10, 0, 5))
+        self.recorder.observe("Electron", "com.tencent.workbuddy.mac", now=at(10, 0, 10))
+        self.recorder.observe("Safari", "com.apple.Safari", now=at(10, 0, 15), host="example.com")
+        self.recorder.observe("Safari", "com.apple.Safari", now=at(10, 0, 20), host="other.test")
+        stored = self.rows()
+        self.assertEqual(len(stored), 4)
+        self.assertEqual(stored[0]["duration_seconds"], 5)
+        self.assertEqual(stored[2]["host"], "example.com")
+        self.assertEqual(stored[3]["host"], "other.test")
+
     def test_blank_app_name_is_rejected(self):
         with self.assertRaises(ValueError):
             self.recorder.observe("  ", "", now=at(10, 0, 0))

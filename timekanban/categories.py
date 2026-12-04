@@ -7,6 +7,7 @@ CATEGORY_META = {
     "study": {"label": "学习", "color": "#0e8a74"},
     "entertainment": {"label": "娱乐", "color": "#c47a14"},
     "other": {"label": "其他", "color": "#7c7590"},
+    "unknown": {"label": "未知", "color": "#8d8a82"},
 }
 
 # 过短的名字只允许整词相等，避免 "code" 命中 Encoder、"mail" 命中 Blackmail。
@@ -108,3 +109,10 @@ def resolve_category(app_name, override):
     if override in CATEGORY_META:
         return override
     return default_category(app_name)
+
+
+def resolve_site_category(override):
+    """站点先保持未知。只有已经保存的人工或模型分类才覆盖，不在这里猜测。"""
+    if override in CATEGORY_META and override != "unknown":
+        return override
+    return "unknown"

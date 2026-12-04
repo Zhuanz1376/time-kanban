@@ -2,17 +2,18 @@
 
 from datetime import datetime, timedelta
 
-from timekanban.categories import CATEGORY_META, CATEGORY_ORDER, resolve_category
+from timekanban.categories import CATEGORY_META, CATEGORY_ORDER, resolve_category, resolve_site_category
 from timekanban.db import get_settings, load_overrides
+from timekanban.identity import parent_of, product_display_name
 
 WEEKDAY_LABELS = "一二三四五六日"
 
 COLLECTION = {
     "method": "poll_frontmost_app",
-    "websites_collected": False,
+    "websites_collected": True,
     "note": (
         "只记录 macOS 当前最前面的 App，按采样间隔累计时长。"
-        "不采集网站，不记录后台应用。"
+        "浏览器在最前面时，会记下当前标签的域名；不记录后台应用。"
         "睡眠、锁屏或采集器停掉造成的采样空隙，不会算进上一个 App。"
     ),
 }
@@ -45,9 +46,9 @@ def aggregate(conn, view, now):
                 "key": key,
                 "label": CATEGORY_META[key]["label"],
                 "color": CATEGORY_META[key]["color"],
-                "seconds": current["categories"][key],
+                "seconds": current["categories"].get(key, 0),
             }
-            for key in CATEGORY_ORDER
+            for key in _visible_categories(current["categories"])
         ],
         "ranking": ranking,
         "comparison": {
@@ -108,8 +109,23 @@ def _windows(view, now):
     }
 
 
+def _visible_categories(totals):
+    keys = list(CATEGORY_ORDER)
+    if totals.get("unknown", 0) > 0:
+        keys.append("unknown")
+    return keys
+
+
+def _row_host(row):
+    if "host" in row.keys() and row["host"]:
+        return row["host"]
+    if row["kind"] == "site":
+        return row["app_name"]
+    return ""
+
+
 def _accumulate(rows, overrides, settings, win_start, win_end):
-    categories = {key: 0 for key in CATEGORY_ORDER}
+    categories = {key: 0 for key in list(CATEGORY_ORDER) + ["unknown"]}
     ranking = {}
     total = 0
     for row in rows:
@@ -117,27 +133,49 @@ def _accumulate(rows, overrides, settings, win_start, win_end):
         if seconds <= 0:
             continue
         total += seconds
-        category = resolve_category(row["app_name"], overrides.get((row["app_name"], row["kind"])))
-        categories[category] += seconds
-        if row["kind"] == "site" and settings["anonymous_mode"]:
-            rank_key = ("site-anon", category)
-            display_name = f"网站 · {CATEGORY_META[category]['label']}"
-            kind = "site"
+        bundle = parent_of(row["bundle_id"])
+        display_name = product_display_name(row["bundle_id"], row["app_name"])
+        rank_key = ("bundle", bundle) if bundle else ("name", display_name)
+        host = _row_host(row)
+        if host:
+            category = resolve_site_category(overrides.get((host, "site")))
         else:
-            rank_key = (row["kind"], row["app_name"])
-            display_name = row["app_name"]
-            kind = row["kind"]
+            category = resolve_category(row["app_name"], overrides.get((row["app_name"], "app")))
+        categories[category] += seconds
         slot = ranking.get(rank_key)
         if slot is None:
-            ranking[rank_key] = {
+            slot = {
                 "display_name": display_name,
-                "kind": kind,
+                "bundle_id": bundle,
+                "kind": "app",
                 "category": category,
                 "color": CATEGORY_META[category]["color"],
-                "seconds": seconds,
+                "seconds": 0,
+                "sites": {},
+                "_by_category": {},
             }
-        else:
-            slot["seconds"] += seconds
+            ranking[rank_key] = slot
+        slot["seconds"] += seconds
+        slot["_by_category"][category] = slot["_by_category"].get(category, 0) + seconds
+        if host and not settings["anonymous_mode"]:
+            site = slot["sites"].get(host)
+            if site is None:
+                slot["sites"][host] = {
+                    "display_name": host,
+                    "host": host,
+                    "kind": "site",
+                    "category": category,
+                    "color": CATEGORY_META[category]["color"],
+                    "seconds": seconds,
+                }
+            else:
+                site["seconds"] += seconds
+    for slot in ranking.values():
+        dominant = max(slot["_by_category"], key=lambda key: (slot["_by_category"][key], key))
+        slot["category"] = dominant
+        slot["color"] = CATEGORY_META[dominant]["color"]
+        slot["sites"] = sorted(slot["sites"].values(), key=lambda item: (-item["seconds"], item["display_name"]))
+        del slot["_by_category"]
     return {"total": total, "categories": categories, "ranking": ranking}
 
 
