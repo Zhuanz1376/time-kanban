@@ -9,9 +9,17 @@
     ["other", "其他"],
   ];
 
+  const HOLD_MS = 420;
+  const VIEWS = ["today", "week", "month"];
+  const PAGES = ["home", "board", "settings", "pay"];
   let introPlayed = false;
   let currentView = "today";
   let boardReady = false;
+  let pageReady = false;
+  let quickTarget = null;
+  let quickSuppress = false;
+  const viewCache = {};
+  const viewLoads = {};
   let previewOn = false;
   let countToken = 0;
   let typeTimer = 0;
@@ -42,6 +50,7 @@
 
   document.getElementById("open-pay").addEventListener("click", () => showPage("pay"));
   bindCharts();
+  bindWallet();
 
   document.getElementById("preview-ai").addEventListener("click", () => {
     previewOn = true;
@@ -57,64 +66,141 @@
   document.getElementById("app-list").addEventListener("click", onRestore);
   window.addEventListener("resize", moveThumb);
 
-  const initialPage = location.hash === "#settings" ? "settings" : location.hash === "#pay" ? "pay" : "board";
+  const hash = location.hash.replace("#", "");
+  if (VIEWS.indexOf(hash) >= 0) currentView = hash;
+  const initialPage = hash === "settings" || hash === "pay" ? hash : (hash === "board" || VIEWS.indexOf(hash) >= 0) ? "board" : "home";
   showPage(initialPage);
+  VIEWS.forEach((view) => loadView(view));
 
-  function selectView(view) {
+  function selectView(view, options) {
+    const instant = options && options.instant;
+    const prev = currentView;
+    const first = !boardReady;
     currentView = view;
     document.querySelectorAll("[data-view]").forEach((button) => {
       button.setAttribute("aria-selected", button.dataset.view === view ? "true" : "false");
     });
     moveThumb();
-    const body = document.getElementById("board-body");
-    const swap = async () => {
-      try {
-        await loadDashboard();
-      } finally {
-        body.classList.remove("is-fading");
+    if (prev === view && !first) return;
+    const apply = (data) => {
+      if (!data || currentView !== view) return;
+      document.getElementById("error-banner").hidden = true;
+      if (instant || reducedMotion || first) {
+        renderDashboard(data);
+        boardReady = true;
+        return;
       }
+      slideBoard(data, prev, view);
     };
-    if (!boardReady) {
-      swap();
-      return;
+    if (viewCache[view]) apply(viewCache[view]);
+    else {
+      loadView(view).then(apply).catch(() => {
+        if (currentView === view) document.getElementById("error-banner").hidden = false;
+      });
     }
-    body.classList.add("is-fading");
-    window.setTimeout(swap, reducedMotion ? 150 : 240);
   }
 
-  function showPage(name) {
-    document.querySelectorAll(".page").forEach((page) => {
-      page.classList.toggle("is-shown", page.id === "page-" + name);
+  function slideBoard(data, prev, view) {
+    const body = document.getElementById("board-body");
+    const viewport = body.parentNode;
+    const dir = VIEWS.indexOf(view) >= VIEWS.indexOf(prev) ? 1 : -1;
+    viewport.querySelectorAll(".board-ghost").forEach((node) => node.remove());
+    const ghost = body.cloneNode(true);
+    ghost.removeAttribute("id");
+    ghost.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+    ghost.classList.add("board-ghost");
+    ghost.setAttribute("aria-hidden", "true");
+    viewport.appendChild(ghost);
+    hideTip();
+    renderDashboard(data);
+    boardReady = true;
+    body.classList.remove("slide-from-right", "slide-from-left");
+    void body.offsetWidth;
+    body.classList.add(dir > 0 ? "slide-from-right" : "slide-from-left");
+    ghost.classList.add(dir > 0 ? "ghost-to-left" : "ghost-to-right");
+    window.setTimeout(() => {
+      ghost.remove();
+      body.classList.remove("slide-from-right", "slide-from-left");
+    }, 360);
+  }
+
+  function loadView(view) {
+    if (viewCache[view]) return Promise.resolve(viewCache[view]);
+    if (viewLoads[view]) return viewLoads[view];
+    const token = ++loadToken;
+    viewLoads[view] = fetchJson("/api/dashboard?view=" + encodeURIComponent(view)).then((data) => {
+      viewCache[view] = data;
+      paintWallet(data);
+      if (view === "today" && document.getElementById("date-label").textContent === "今天") {
+        document.getElementById("date-label").textContent = data.date_label;
+      }
+      return data;
+    }).finally(() => {
+      if (token) delete viewLoads[view];
     });
+    return viewLoads[view];
+  }
+
+  function paintWallet(data) {
+    const el = document.getElementById("wallet-" + data.view);
+    if (!el || typeof formatDuration !== "function") return;
+    el.textContent = formatDuration(data.total_seconds);
+  }
+
+  function showPage(name, options) {
+    const next = document.getElementById("page-" + name);
+    const prev = document.querySelector(".page.is-shown");
+    const same = prev === next;
     document.querySelectorAll(".page-link").forEach((link) => {
       link.classList.toggle("is-current", link.dataset.page === name);
     });
+    if (!same && prev && next) {
+      document.querySelectorAll(".page.is-leaving").forEach((page) => {
+        page.classList.remove("is-leaving", "leave-left", "leave-right");
+      });
+      const prevName = prev.id.replace("page-", "");
+      const dir = PAGES.indexOf(name) >= PAGES.indexOf(prevName) ? 1 : -1;
+      const slide = pageReady && !reducedMotion && !(options && options.instant);
+      prev.classList.remove("is-shown", "slide-from-left", "slide-from-right");
+      next.classList.remove("slide-from-left", "slide-from-right");
+      next.classList.add("is-shown");
+      if (slide) {
+        prev.classList.add("is-leaving", dir > 0 ? "leave-left" : "leave-right");
+        next.classList.add(dir > 0 ? "slide-from-right" : "slide-from-left");
+        window.setTimeout(() => {
+          prev.classList.remove("is-leaving", "leave-left", "leave-right");
+          next.classList.remove("slide-from-left", "slide-from-right");
+        }, 360);
+      }
+    }
+    pageReady = true;
+    closeQuick();
     if (name === "settings") loadSettings();
     if (name === "pay") loadBilling();
     if (name === "board") {
       requestAnimationFrame(moveThumb);
-      if (!boardReady) selectView(currentView);
+      if (!boardReady && !(options && options.skipLoad)) selectView(currentView, { instant: true });
     }
   }
 
-  async function loadDashboard() {
-    const token = ++loadToken;
-    try {
-      const data = await fetchJson("/api/dashboard?view=" + encodeURIComponent(currentView));
-      if (token !== loadToken) return;
-      renderDashboard(data);
-      boardReady = true;
-      document.getElementById("error-banner").hidden = true;
-    } catch (error) {
-      if (token !== loadToken) return;
-      document.getElementById("error-banner").hidden = false;
+  function openPeriod(view) {
+    const onBoard = document.getElementById("page-board").classList.contains("is-shown");
+    closeQuick();
+    if (!onBoard) {
+      currentView = view;
+      showPage("board", { skipLoad: true });
+      selectView(view, { instant: true });
+      return;
     }
+    selectView(view);
   }
 
   function renderDashboard(data) {
     latestReport = data;
     const animate = !introPlayed && !reducedMotion;
     introPlayed = true;
+    const viewport = document.querySelector(".board-viewport");
+    if (viewport) viewport.classList.toggle("is-intro", animate);
     document.getElementById("date-label").textContent = data.date_label;
     document.getElementById("range-label").textContent = data.range_label;
     document.getElementById("demo-banner").hidden = !data.demo_data;
@@ -158,22 +244,16 @@
     });
   }
 
-  function annularSlice(cx, cy, innerR, outerR, start, end) {
-    const sweep = end - start;
+  function capsuleArc(cx, cy, radius, start, end) {
+    const sweep = Math.max(0.02, end - start);
     const large = sweep > Math.PI ? 1 : 0;
-    const point = (radius, angle) => [
+    const point = (angle) => [
       (cx + Math.cos(angle) * radius).toFixed(2),
       (cy + Math.sin(angle) * radius).toFixed(2),
     ];
-    const [x0, y0] = point(outerR, start);
-    const [x1, y1] = point(outerR, end);
-    const [x2, y2] = point(innerR, end);
-    const [x3, y3] = point(innerR, start);
-    return "M " + x0 + " " + y0 +
-      " A " + outerR + " " + outerR + " 0 " + large + " 1 " + x1 + " " + y1 +
-      " L " + x2 + " " + y2 +
-      " A " + innerR + " " + innerR + " 0 " + large + " 0 " + x3 + " " + y3 +
-      " Z";
+    const [x0, y0] = point(start);
+    const [x1, y1] = point(start + sweep);
+    return "M " + x0 + " " + y0 + " A " + radius + " " + radius + " 0 " + large + " 1 " + x1 + " " + y1;
   }
 
   function drawDonut(categories, animate) {
@@ -182,28 +262,47 @@
     const total = categories.reduce((sum, category) => sum + category.seconds, 0);
     const pieces = categories.filter((category) => category.seconds > 0);
     if (!total || !pieces.length) return;
-    const gap = pieces.length > 1 ? 0.14 : 0.08;
-    const usable = Math.PI * 2 - gap * pieces.length;
+    const radius = 43;
+    const cap = 9 / radius;
+    const breath = pieces.length > 1 ? 0.16 : 0.28;
+    const usable = Math.PI * 2 - breath * pieces.length;
     let cursor = -Math.PI / 2;
     pieces.forEach((category) => {
-      const sweep = Math.max(0.05, usable * (category.seconds / total));
-      const start = cursor;
-      const end = cursor + sweep;
-      const mid = (start + end) / 2;
-      const explode = 3.6;
+      const slot = usable * (category.seconds / total);
+      const slotStart = cursor + breath / 2;
+      const slotEnd = slotStart + slot;
+      let drawStart = slotStart + cap;
+      let drawEnd = slotEnd - cap;
+      if (drawEnd - drawStart < 0.06) {
+        const mid = (slotStart + slotEnd) / 2;
+        drawStart = mid - 0.03;
+        drawEnd = mid + 0.03;
+      }
+      const mid = (drawStart + drawEnd) / 2;
+      const explode = 4;
+      const piece = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      piece.setAttribute("class", "donut-piece");
+      piece.style.setProperty("--dx", (Math.cos(mid) * explode).toFixed(2) + "px");
+      piece.style.setProperty("--dy", (Math.sin(mid) * explode).toFixed(2) + "px");
+      piece.dataset.cat = category.key;
+      piece.dataset.tip = tipLine(category.label, category.seconds, total);
+      piece.setAttribute("tabindex", "0");
+      piece.setAttribute("role", "button");
+      piece.setAttribute("aria-label", piece.dataset.tip);
+      const d = capsuleArc(60, 60, radius, drawStart, drawEnd);
+      const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      hit.setAttribute("class", "donut-hit");
+      hit.setAttribute("d", d);
       const slice = document.createElementNS("http://www.w3.org/2000/svg", "path");
       slice.setAttribute("class", "donut-slice" + (animate && !reducedMotion ? " is-growing" : ""));
-      slice.setAttribute("d", annularSlice(60, 60, 32, 54, start, end));
-      slice.style.setProperty("--dx", (Math.cos(mid) * explode).toFixed(2) + "px");
-      slice.style.setProperty("--dy", (Math.sin(mid) * explode).toFixed(2) + "px");
-      if (/^#[0-9a-fA-F]{6}$/.test(category.color)) slice.setAttribute("fill", category.color);
-      slice.dataset.cat = category.key;
-      slice.dataset.tip = tipLine(category.label, category.seconds, total);
-      slice.setAttribute("tabindex", "0");
-      slice.setAttribute("role", "button");
-      slice.setAttribute("aria-label", slice.dataset.tip);
-      group.appendChild(slice);
-      cursor = end + gap;
+      slice.setAttribute("d", d);
+      if (/^#[0-9a-fA-F]{6}$/.test(category.color)) slice.style.setProperty("--slice", category.color);
+      const visual = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      visual.setAttribute("class", "donut-visual");
+      visual.appendChild(slice);
+      piece.append(hit, visual);
+      group.appendChild(piece);
+      cursor = slotEnd + breath / 2;
     });
   }
 
@@ -260,7 +359,10 @@
       const time = document.createElement("span");
       time.className = "rank-time";
       time.textContent = formatDuration(item.seconds);
-      row.append(name, hit, time);
+      const face = document.createElement("div");
+      face.className = "chart-face";
+      face.append(name, hit, time);
+      row.appendChild(face);
       rankingEl.appendChild(row);
     });
   }
@@ -279,8 +381,14 @@
       CATEGORIES.forEach(([key]) => {
         const seg = document.createElement("span");
         seg.className = "trend-seg";
+        const face = document.createElement("span");
+        face.className = "chart-face";
+        const fill = document.createElement("span");
+        fill.className = "seg-fill";
         const category = data.categories.find((item) => item.key === key);
-        if (category && /^#[0-9a-fA-F]{6}$/.test(category.color)) seg.style.background = category.color;
+        if (category && /^#[0-9a-fA-F]{6}$/.test(category.color)) fill.style.setProperty("--bar", category.color);
+        face.appendChild(fill);
+        seg.appendChild(face);
         const seconds = (point.categories && point.categories[key]) || 0;
         const height = (seconds / max) * 100 + "%";
         seg.dataset.cat = key;
@@ -562,8 +670,9 @@
       el.classList.toggle("is-dim", Boolean(active) && !match);
       el.classList.toggle("is-hot", match);
     });
-    document.querySelectorAll(".donut-slice").forEach((el) => {
-      if (el === raisedCard && !reducedMotion) return;
+    document.querySelectorAll(".donut-visual").forEach((el) => {
+      const piece = el.closest(".donut-piece");
+      if (piece && piece === raisedCard && !reducedMotion) return;
       el.style.transform = baseSliceTransform(el);
     });
     document.querySelectorAll("[data-legend]").forEach((el) => {
@@ -581,30 +690,35 @@
     status.textContent = "只看" + (name ? name.textContent : "") + "。再点一次显示全部。";
   }
 
-  const CHART_CARDS = ".rank, .trend-seg, .donut-slice";
+  const CHART_CARDS = ".rank, .trend-seg, .donut-piece";
   let raisedCard = null;
 
   function baseSliceTransform(el) {
-    const dx = el.style.getPropertyValue("--dx") || "0px";
-    const dy = el.style.getPropertyValue("--dy") || "0px";
-    const hot = el.classList.contains("is-hot") && !reducedMotion;
+    const piece = el.closest(".donut-piece") || el;
+    const dx = piece.style.getPropertyValue("--dx") || "0px";
+    const dy = piece.style.getPropertyValue("--dy") || "0px";
+    const hot = piece.classList.contains("is-hot") && !reducedMotion;
     return "translate(" + dx + ", " + dy + ")" + (hot ? " scale(1.08)" : "");
   }
 
   function chartCardFrom(node) {
     if (!node || !node.closest) return null;
-    if (node.closest(".lamp, .beam, .frieze, .shore, .donut-wrap, .trend-col, .trend-stack")) {
-      const piece = node.closest(".donut-slice, .trend-seg");
-      if (!piece || piece.classList.contains("is-empty")) return node.closest(".rank");
-      return piece;
-    }
+    if (node.closest(".lamp, .beam, .frieze, .shore")) return null;
     const card = node.closest(CHART_CARDS);
     if (!card || card.classList.contains("is-empty")) return null;
     return card;
   }
 
+  function visualOf(card) {
+    if (!card) return null;
+    if (card.classList.contains("donut-piece")) return card.querySelector(".donut-visual");
+    return card.querySelector(".chart-face") || card;
+  }
+
   function liftCard(card, event) {
     if (!card || reducedMotion) return;
+    const visual = visualOf(card);
+    if (!visual) return;
     const box = card.getBoundingClientRect();
     const px = (event.clientX - box.left) / Math.max(box.width, 1) - 0.5;
     const py = (event.clientY - box.top) / Math.max(box.height, 1) - 0.5;
@@ -613,38 +727,55 @@
     const tilt = " perspective(720px) translateY(-6px) scale(1.04) rotateX(" +
       rotX.toFixed(2) + "deg) rotateY(" + rotY.toFixed(2) + "deg)";
     card.classList.add("is-raised", "is-tracking");
-    if (card.classList.contains("donut-slice")) {
+    if (visual.classList.contains("donut-visual")) {
       const dx = card.style.getPropertyValue("--dx") || "0px";
       const dy = card.style.getPropertyValue("--dy") || "0px";
-      card.style.transform = "translate(" + dx + ", " + dy + ")" + tilt;
+      visual.style.transform = "translate(" + dx + ", " + dy + ")" + tilt;
       return;
     }
-    card.style.transform = tilt.trim();
+    visual.style.transform = tilt.trim();
   }
 
   function settleCard(card) {
     if (!card) return;
     card.classList.remove("is-raised", "is-tracking");
-    if (card.classList.contains("donut-slice")) {
-      card.style.transform = baseSliceTransform(card);
+    const visual = visualOf(card);
+    if (!visual) return;
+    if (visual.classList.contains("donut-visual")) {
+      visual.style.transform = baseSliceTransform(visual);
       return;
     }
-    card.style.transform = "";
+    visual.style.transform = "";
+  }
+
+  function showCardTip(card) {
+    if (!card) return;
+    focusCategory = card.dataset.cat || focusCategory;
+    applyChartFocus();
+    if (card.dataset.tip) placeTip(card);
   }
 
   function bindCharts() {
     const board = document.getElementById("board-body");
-    board.addEventListener("mousemove", (event) => {
+    board.addEventListener("pointermove", (event) => {
       const card = chartCardFrom(event.target);
-      if (raisedCard && raisedCard !== card) settleCard(raisedCard);
-      raisedCard = card;
+      if (card !== raisedCard) {
+        settleCard(raisedCard);
+        raisedCard = card;
+        if (card) showCardTip(card);
+      }
       if (card) liftCard(card, event);
     });
-    board.addEventListener("mouseleave", () => {
+    board.addEventListener("pointerleave", () => {
       settleCard(raisedCard);
       raisedCard = null;
     });
     board.addEventListener("mouseover", (event) => {
+      const card = chartCardFrom(event.target);
+      if (card) {
+        showCardTip(card);
+        return;
+      }
       const mark = event.target.closest("[data-cat]");
       const tipHost = event.target.closest("[data-tip]");
       if (mark && board.contains(mark)) {
@@ -655,14 +786,14 @@
     });
     board.addEventListener("mouseout", (event) => {
       const next = event.relatedTarget;
+      const nextCard = next && next.closest ? chartCardFrom(next) : null;
       const nextMark = next && next.closest ? next.closest("[data-cat]") : null;
       const nextTip = next && next.closest ? next.closest("[data-tip]") : null;
-      const mark = event.target.closest("[data-cat]");
-      if (mark && (!nextMark || nextMark.dataset.cat !== mark.dataset.cat)) {
+      if (!nextCard && !nextMark) {
         focusCategory = null;
         applyChartFocus();
       }
-      if (!nextTip) hideTip();
+      if (!nextCard && !nextTip) hideTip();
     });
     board.addEventListener("focusin", (event) => {
       const mark = event.target.closest("[data-cat]");
@@ -684,6 +815,87 @@
       if (!button) return;
       isolatedCategory = isolatedCategory === button.dataset.legend ? null : button.dataset.legend;
       applyChartFocus();
+    });
+  }
+
+  function closeQuick() {
+    const quick = document.getElementById("quick");
+    if (!quick) return;
+    quick.hidden = true;
+    quickTarget = null;
+  }
+
+  function openQuick(card) {
+    const quick = document.getElementById("quick");
+    quickTarget = card.dataset.open;
+    document.getElementById("quick-title").textContent = card.dataset.label;
+    const box = card.getBoundingClientRect();
+    quick.hidden = false;
+    quick.style.left = (box.left + box.width / 2) + "px";
+    quick.style.top = Math.min(window.innerHeight - 64, box.bottom + 10) + "px";
+  }
+
+  function bindWallet() {
+    const wallet = document.getElementById("wallet");
+    const quick = document.getElementById("quick");
+    let timer = 0;
+    let origin = null;
+
+    function cancelHold() {
+      window.clearTimeout(timer);
+      timer = 0;
+      if (origin) origin.card.classList.remove("is-pressing");
+      origin = null;
+    }
+
+    wallet.addEventListener("pointerdown", (event) => {
+      const card = event.target.closest(".wallet-card");
+      if (!card || event.button > 0) return;
+      quickSuppress = false;
+      origin = { x: event.clientX, y: event.clientY, card: card };
+      card.classList.add("is-pressing");
+      timer = window.setTimeout(() => {
+        quickSuppress = true;
+        if (origin) origin.card.classList.remove("is-pressing");
+        openQuick(card);
+        origin = null;
+      }, HOLD_MS);
+    });
+    wallet.addEventListener("pointermove", (event) => {
+      if (!origin) return;
+      const dx = event.clientX - origin.x;
+      const dy = event.clientY - origin.y;
+      if (dx * dx + dy * dy > 100) cancelHold();
+    });
+    wallet.addEventListener("pointerup", cancelHold);
+    wallet.addEventListener("pointercancel", cancelHold);
+    wallet.addEventListener("contextmenu", (event) => event.preventDefault());
+    wallet.addEventListener("click", (event) => {
+      const card = event.target.closest(".wallet-card");
+      if (!card) return;
+      if (quickSuppress) {
+        quickSuppress = false;
+        event.preventDefault();
+        return;
+      }
+      openPeriod(card.dataset.open);
+    });
+    quick.addEventListener("click", (event) => {
+      const act = event.target.closest("[data-act]");
+      if (!act || !quickTarget) return;
+      const view = quickTarget;
+      closeQuick();
+      if (act.dataset.act === "open") openPeriod(view);
+      if (act.dataset.act === "settings") showPage("settings");
+      if (act.dataset.act === "pay") showPage("pay");
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeQuick();
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (!quick || quick.hidden) return;
+      if (event.target.closest("#quick") || event.target.closest(".wallet-card")) return;
+      closeQuick();
     });
   }
 

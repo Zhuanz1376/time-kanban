@@ -40,15 +40,32 @@ class ChartUiTests(unittest.TestCase):
         self.assertIn('id="pay-button" disabled', self.html)
 
     def test_slices_are_separate_and_bars_use_squircle(self):
-        self.assertIn("annularSlice", self.js)
-        self.assertIn("donut-slice", self.js)
+        self.assertIn("capsuleArc", self.js)
+        self.assertIn("donut-piece", self.js)
+        self.assertIn("donut-hit", self.js)
+        self.assertIn("stroke-linecap: round", self.css)
         self.assertIn("corner-shape: squircle", self.css)
         self.assertIn("corner-shape: superellipse(1.7)", self.css)
         self.assertIn(".bar-fill", self.css)
         self.assertIn(".trend-seg", self.css)
+        center = self.css.split(".donut-center {", 1)[1].split("}", 1)[0]
+        self.assertIn("pointer-events: none", center)
+
+    def test_hover_hit_stays_put_and_view_switch_does_not_wait(self):
+        self.assertIn("donut-hit", self.css)
+        self.assertIn("pointer-events: stroke", self.css)
+        self.assertNotIn('classList.add("is-fading")', self.js)
+        self.assertIn("viewCache", self.js)
+        self.assertIn("slide-from-right", self.js)
+        self.assertIn("HOLD_MS = 420", self.js)
+        self.assertIn('id="page-home"', self.html)
+        self.assertIn("wallet-card", self.html)
+        self.assertIn('data-act="open"', self.html)
+        self.assertIn('data-act="settings"', self.html)
+        self.assertIn('data-act="pay"', self.html)
 
     def test_tilt_stays_on_chart_cards_and_skips_reduced_motion(self):
-        self.assertIn('".rank, .trend-seg, .donut-slice"', self.js)
+        self.assertIn('".rank, .trend-seg, .donut-piece"', self.js)
         self.assertNotIn("donut-wrap", self.js.split("CHART_CARDS")[1][:80])
         self.assertNotIn("donut-track", self.html)
         self.assertIn("if (!card || reducedMotion) return;", self.js)

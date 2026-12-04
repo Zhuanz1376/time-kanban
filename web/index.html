@@ -35,7 +35,8 @@
         <p class="date" id="date-label">今天</p>
         <p class="local-badge">数据来自本机</p>
         <nav class="pages" aria-label="页面">
-          <button type="button" class="page-link is-current" data-page="board">看板</button>
+          <button type="button" class="page-link is-current" data-page="home">首页</button>
+          <button type="button" class="page-link" data-page="board">看板</button>
           <button type="button" class="page-link" data-page="settings">设置</button>
           <button type="button" class="page-link" data-page="pay">付费</button>
         </nav>
@@ -48,7 +49,38 @@
       </g>
     </svg>
 
-    <section id="page-board" class="page is-shown">
+    <div class="stage" id="stage">
+    <section id="page-home" class="page is-shown">
+      <header class="page-intro">
+        <h2>首页</h2>
+        <p>卡片像票夹一样叠着。点开进入该段时间，长按出现快捷操作。</p>
+      </header>
+      <div class="wallet" id="wallet">
+        <button type="button" class="wallet-card" data-open="today" data-label="今日">
+          <span class="wallet-kicker">今日</span>
+          <strong class="wallet-title">今天的时长</strong>
+          <span class="wallet-meta" id="wallet-today">—</span>
+        </button>
+        <button type="button" class="wallet-card" data-open="week" data-label="本周">
+          <span class="wallet-kicker">本周</span>
+          <strong class="wallet-title">本周的时长</strong>
+          <span class="wallet-meta" id="wallet-week">—</span>
+        </button>
+        <button type="button" class="wallet-card" data-open="month" data-label="本月">
+          <span class="wallet-kicker">本月</span>
+          <strong class="wallet-title">本月的时长</strong>
+          <span class="wallet-meta" id="wallet-month">—</span>
+        </button>
+      </div>
+      <div id="quick" class="quick" hidden>
+        <p class="quick-title" id="quick-title"></p>
+        <button type="button" data-act="open">打开</button>
+        <button type="button" data-act="settings">设置</button>
+        <button type="button" data-act="pay">付费说明</button>
+      </div>
+    </section>
+
+    <section id="page-board" class="page">
       <div class="range-row">
         <div class="range" id="range-tabs" role="tablist" aria-label="时间范围">
           <span class="thumb" id="range-thumb"></span>
@@ -62,6 +94,7 @@
       <p class="banner" id="demo-banner" hidden>这些时长里包含演示数据，用来在没有采集器时看版面。演示数据不是这台电脑的真实采集。</p>
       <p class="banner is-error" id="error-banner" hidden>读不到本机数据。请确认看板服务已在这台电脑上运行。</p>
 
+      <div class="board-viewport">
       <div id="board-body">
         <div class="hero">
           <section class="card summary">
@@ -127,6 +160,7 @@
         </section>
 
         <p class="collection" id="collection-note">采集范围：仅 macOS 前台 App，按采样间隔累计。不包含网站、后台应用，也不包含睡眠或采集中断的空隙。</p>
+      </div>
       </div>
     </section>
 
@@ -217,6 +251,7 @@
         <button type="button" id="preview-ai">预览打字机（不是付款）</button>
       </section>
     </section>
+    </div>
     <svg class="shore" viewBox="0 0 1200 150" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <g fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round">
         <path d="M0 86c50-16 90 16 140 0s90-16 140 0 90 16 140 0 90-16 140 0 90 16 140 0 90-16 140 0 90 16 140 0 90-16 140 0"/>
