@@ -563,12 +563,8 @@
       el.classList.toggle("is-hot", match);
     });
     document.querySelectorAll(".donut-slice").forEach((el) => {
-      const dx = el.style.getPropertyValue("--dx") || "0px";
-      const dy = el.style.getPropertyValue("--dy") || "0px";
-      const hot = el.classList.contains("is-hot");
-      el.style.transform = reducedMotion || !hot
-        ? "translate(" + dx + ", " + dy + ")"
-        : "translate(" + dx + ", " + dy + ") scale(1.08)";
+      if (el === raisedCard && !reducedMotion) return;
+      el.style.transform = baseSliceTransform(el);
     });
     document.querySelectorAll("[data-legend]").forEach((el) => {
       const on = isolatedCategory === el.dataset.legend;
@@ -585,13 +581,26 @@
     status.textContent = "只看" + (name ? name.textContent : "") + "。再点一次显示全部。";
   }
 
-  const CHART_CARDS = ".rank, .trend-col, .donut-wrap";
+  const CHART_CARDS = ".rank, .trend-seg, .donut-slice";
   let raisedCard = null;
+
+  function baseSliceTransform(el) {
+    const dx = el.style.getPropertyValue("--dx") || "0px";
+    const dy = el.style.getPropertyValue("--dy") || "0px";
+    const hot = el.classList.contains("is-hot") && !reducedMotion;
+    return "translate(" + dx + ", " + dy + ")" + (hot ? " scale(1.08)" : "");
+  }
 
   function chartCardFrom(node) {
     if (!node || !node.closest) return null;
-    if (node.closest(".lamp, .beam, .frieze, .shore")) return null;
-    return node.closest(CHART_CARDS);
+    if (node.closest(".lamp, .beam, .frieze, .shore, .donut-wrap, .trend-col, .trend-stack")) {
+      const piece = node.closest(".donut-slice, .trend-seg");
+      if (!piece || piece.classList.contains("is-empty")) return node.closest(".rank");
+      return piece;
+    }
+    const card = node.closest(CHART_CARDS);
+    if (!card || card.classList.contains("is-empty")) return null;
+    return card;
   }
 
   function liftCard(card, event) {
@@ -601,15 +610,25 @@
     const py = (event.clientY - box.top) / Math.max(box.height, 1) - 0.5;
     const rotY = Math.max(-8, Math.min(8, px * 14));
     const rotX = Math.max(-8, Math.min(8, -py * 12));
-    card.classList.add("is-raised", "is-tracking");
-    card.style.transform =
-      "perspective(720px) translateY(-6px) scale(1.04) rotateX(" +
+    const tilt = " perspective(720px) translateY(-6px) scale(1.04) rotateX(" +
       rotX.toFixed(2) + "deg) rotateY(" + rotY.toFixed(2) + "deg)";
+    card.classList.add("is-raised", "is-tracking");
+    if (card.classList.contains("donut-slice")) {
+      const dx = card.style.getPropertyValue("--dx") || "0px";
+      const dy = card.style.getPropertyValue("--dy") || "0px";
+      card.style.transform = "translate(" + dx + ", " + dy + ")" + tilt;
+      return;
+    }
+    card.style.transform = tilt.trim();
   }
 
   function settleCard(card) {
     if (!card) return;
     card.classList.remove("is-raised", "is-tracking");
+    if (card.classList.contains("donut-slice")) {
+      card.style.transform = baseSliceTransform(card);
+      return;
+    }
     card.style.transform = "";
   }
 

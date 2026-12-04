@@ -48,7 +48,9 @@ class ChartUiTests(unittest.TestCase):
         self.assertIn(".trend-seg", self.css)
 
     def test_tilt_stays_on_chart_cards_and_skips_reduced_motion(self):
-        self.assertIn('".rank, .trend-col, .donut-wrap"', self.js)
+        self.assertIn('".rank, .trend-seg, .donut-slice"', self.js)
+        self.assertNotIn("donut-wrap", self.js.split("CHART_CARDS")[1][:80])
+        self.assertNotIn("donut-track", self.html)
         self.assertIn("if (!card || reducedMotion) return;", self.js)
         self.assertIn("rotateX", self.js)
         self.assertIn("rotateY", self.js)
