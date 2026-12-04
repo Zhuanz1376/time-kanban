@@ -73,7 +73,7 @@
       return;
     }
     body.classList.add("is-fading");
-    window.setTimeout(swap, reducedMotion ? 150 : 180);
+    window.setTimeout(swap, reducedMotion ? 150 : 240);
   }
 
   function showPage(name) {
