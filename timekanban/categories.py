@@ -3,10 +3,10 @@
 CATEGORY_ORDER = ("work", "study", "entertainment", "other")
 
 CATEGORY_META = {
-    "work": {"label": "工作", "color": "#9eb7e8"},
-    "study": {"label": "学习", "color": "#7dcec0"},
-    "entertainment": {"label": "娱乐", "color": "#e0b15c"},
-    "other": {"label": "其他", "color": "#b7b3aa"},
+    "work": {"label": "工作", "color": "#2f5bd0"},
+    "study": {"label": "学习", "color": "#0e8a74"},
+    "entertainment": {"label": "娱乐", "color": "#c47a14"},
+    "other": {"label": "其他", "color": "#7c7590"},
 }
 
 # 过短的名字只允许整词相等，避免 "code" 命中 Encoder、"mail" 命中 Blackmail。

@@ -3,15 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
   <title>时间看板</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%2309090B' width='16' height='16'/%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%23F4F4F5' stroke-width='1.5'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23F6F3EC' width='16' height='16'/%3E%3Cpath d='M7 13V6h2v7M6 6h4L8 3z' fill='none' stroke='%231E4ADF' stroke-width='1.2'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <div class="shell">
     <header class="top">
+      <svg class="beam" viewBox="0 0 240 88" aria-hidden="true">
+        <path d="M18 78 L232 6 L232 34 Z" fill="currentColor" opacity="0.055"/>
+        <path d="M18 78 L196 0 L236 16 Z" fill="currentColor" opacity="0.04"/>
+      </svg>
       <div class="brand">
+        <svg class="lamp" viewBox="0 0 40 52" width="36" height="48" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M20 12 V6"/>
+            <path d="M12 12 H28"/>
+            <path d="M15 12 L20 18 L25 12"/>
+            <path d="M15 18 H25 V44 H15 Z"/>
+            <path d="M15 25 H25 M15 32 H25 M15 38 H25"/>
+            <path d="M13 44 H27"/>
+          </g>
+        </svg>
         <div>
           <p class="eyebrow">本机记录</p>
           <h1>时间看板</h1>
@@ -27,6 +41,12 @@
         </nav>
       </div>
     </header>
+    <svg class="frieze" viewBox="0 0 1200 46" preserveAspectRatio="none" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-width="1.15">
+        <path d="M0 18c30-8 60 8 90 0s60-8 90 0 60 8 90 0 60-8 90 0 60 8 90 0 60-8 90 0 60 8 90 0 60-8 90 0 60 8 90 0 60-8 90 0 60 8 90 0 60-8 90 0"/>
+        <path d="M0 30c40-6 70 7 110 0s70-7 110 0 70 7 110 0 70-7 110 0 70 7 110 0 70-7 110 0 70 7 110 0 70-7 110 0" opacity="0.55"/>
+      </g>
+    </svg>
 
     <section id="page-board" class="page is-shown">
       <div class="range-row">
@@ -56,10 +76,10 @@
               </div>
             </div>
             <ul class="legend" id="legend">
-              <li><i class="swatch" style="background:#9eb7e8"></i>工作</li>
-              <li><i class="swatch" style="background:#7dcec0"></i>学习</li>
-              <li><i class="swatch" style="background:#e0b15c"></i>娱乐</li>
-              <li><i class="swatch" style="background:#b7b3aa"></i>其他</li>
+              <li><i class="swatch" style="background:#2f5bd0"></i>工作</li>
+              <li><i class="swatch" style="background:#0e8a74"></i>学习</li>
+              <li><i class="swatch" style="background:#c47a14"></i>娱乐</li>
+              <li><i class="swatch" style="background:#7c7590"></i>其他</li>
             </ul>
           </section>
 
@@ -195,6 +215,18 @@
         <button type="button" id="preview-ai">预览打字机（不是付款）</button>
       </section>
     </section>
+    <svg class="shore" viewBox="0 0 1200 150" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round">
+        <path d="M0 86c50-16 90 16 140 0s90-16 140 0 90 16 140 0 90-16 140 0 90 16 140 0 90-16 140 0 90 16 140 0 90-16 140 0"/>
+        <path d="M0 100c60-12 100 14 160 0s100-14 160 0 100 14 160 0 100-14 160 0 100 14 160 0 100-14 160 0" opacity="0.7"/>
+        <path d="M0 114c70-8 110 10 180 0s110-10 180 0 110 10 180 0 110-10 180 0 110 10 180 0" opacity="0.45"/>
+        <path d="M900 132c50-40 110-64 180-66 50-1 90 8 120 12"/>
+        <path d="M930 132l36-28M958 132l36-34M986 132l34-38M1014 132l32-42M1042 132l30-44M1070 132l26-40M1098 132l20-32"/>
+        <path d="M1112 66 V48 H1122 V66"/>
+        <path d="M1109 48 H1125 L1117 40 Z"/>
+        <path d="M1117 40 V34 M1110 34 H1124"/>
+      </g>
+    </svg>
   </div>
   <script src="/app.js"></script>
 </body>
