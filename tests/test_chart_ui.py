@@ -39,6 +39,15 @@ class ChartUiTests(unittest.TestCase):
     def test_pay_button_stays_disabled(self):
         self.assertIn('id="pay-button" disabled', self.html)
 
+    def test_tilt_stays_on_chart_cards_and_skips_reduced_motion(self):
+        self.assertIn('".rank, .trend-col, .donut-wrap"', self.js)
+        self.assertIn("if (!card || reducedMotion) return;", self.js)
+        self.assertIn("rotateX", self.js)
+        self.assertIn("rotateY", self.js)
+        self.assertNotIn("transition: all", self.css)
+        self.assertIn(".lamp, .beam, .frieze, .shore", self.js)
+        self.assertIn("transform: none !important", self.css)
+
     def test_chart_marks_are_not_given_drop_shadows(self):
         self.assertNotIn(".bar-fill {\n  box-shadow", self.css)
         self.assertNotIn(".donut-seg {\n  box-shadow", self.css)

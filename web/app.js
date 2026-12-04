@@ -529,7 +529,13 @@
     }
     const box = el.getBoundingClientRect();
     chartTip.hidden = false;
-    chartTip.textContent = el.dataset.tip;
+    chartTip.replaceChildren();
+    const parts = el.dataset.tip.split(" · ");
+    const title = document.createElement("strong");
+    title.textContent = parts[0] || "";
+    const detail = document.createElement("span");
+    detail.textContent = parts.slice(1).join(" · ");
+    chartTip.append(title, detail);
     chartTip.style.left = (box.left + box.width / 2) + "px";
     chartTip.style.top = Math.max(12, box.top) + "px";
   }
@@ -562,8 +568,46 @@
     status.textContent = "只看" + (name ? name.textContent : "") + "。再点一次显示全部。";
   }
 
+  const CHART_CARDS = ".rank, .trend-col, .donut-wrap";
+  let raisedCard = null;
+
+  function chartCardFrom(node) {
+    if (!node || !node.closest) return null;
+    if (node.closest(".lamp, .beam, .frieze, .shore")) return null;
+    return node.closest(CHART_CARDS);
+  }
+
+  function liftCard(card, event) {
+    if (!card || reducedMotion) return;
+    const box = card.getBoundingClientRect();
+    const px = (event.clientX - box.left) / Math.max(box.width, 1) - 0.5;
+    const py = (event.clientY - box.top) / Math.max(box.height, 1) - 0.5;
+    const rotY = Math.max(-8, Math.min(8, px * 14));
+    const rotX = Math.max(-8, Math.min(8, -py * 12));
+    card.classList.add("is-raised", "is-tracking");
+    card.style.transform =
+      "perspective(720px) translateY(-6px) scale(1.04) rotateX(" +
+      rotX.toFixed(2) + "deg) rotateY(" + rotY.toFixed(2) + "deg)";
+  }
+
+  function settleCard(card) {
+    if (!card) return;
+    card.classList.remove("is-raised", "is-tracking");
+    card.style.transform = "";
+  }
+
   function bindCharts() {
     const board = document.getElementById("board-body");
+    board.addEventListener("mousemove", (event) => {
+      const card = chartCardFrom(event.target);
+      if (raisedCard && raisedCard !== card) settleCard(raisedCard);
+      raisedCard = card;
+      if (card) liftCard(card, event);
+    });
+    board.addEventListener("mouseleave", () => {
+      settleCard(raisedCard);
+      raisedCard = null;
+    });
     board.addEventListener("mouseover", (event) => {
       const mark = event.target.closest("[data-cat]");
       const tipHost = event.target.closest("[data-tip]");
