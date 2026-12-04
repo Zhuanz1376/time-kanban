@@ -121,6 +121,18 @@
     el.style.transform = "translateX(" + motion.x.toFixed(2) + "px)";
   }
 
+  function writeBoardSlide(el, motion) {
+    const x = motion.x;
+    el.style.transform = "translateX(" + x.toFixed(2) + "px)";
+    const viewport = el.parentNode;
+    if (!viewport) return;
+    const ghost = viewport.querySelector(".board-ghost");
+    if (!ghost) return;
+    const dir = Number(el.dataset.slideDir) || 1;
+    const width = Number(el.dataset.slideWidth) || 0;
+    ghost.style.transform = "translateX(" + (x - dir * width).toFixed(2) + "px)";
+  }
+
   function writeDonut(el, motion) {
     const piece = el.closest(".donut-piece");
     const dx = piece ? (piece.style.getPropertyValue("--dx") || "0px") : "0px";
@@ -210,7 +222,11 @@
         motion.ry = motion.try_;
         motion.vx = motion.vy = motion.vr = motion.vs = motion.vrx = motion.vry = 0;
         motion.write(el, motion);
-        if (el.classList.contains("board-ghost")) {
+        if (el.id === "board-body") {
+          const viewport = el.parentNode;
+          if (viewport) viewport.querySelectorAll(".board-ghost").forEach((node) => node.remove());
+          el.style.transform = "";
+        } else if (el.classList.contains("board-ghost")) {
           el.remove();
           motions.delete(el);
         } else if (el.classList.contains("is-leaving")) {
@@ -340,6 +356,8 @@
     const slideFromRight = "slide-from-right";
     body.dataset.slide = dir > 0 ? slideFromRight : "slide-from-left";
     const existing = motions.get(body);
+    const sliding = existing && Math.abs(existing.x) > 28;
+    const startX = sliding ? existing.x : dir * width;
     viewport.querySelectorAll(".board-ghost").forEach((node) => {
       motions.delete(node);
       node.remove();
@@ -352,20 +370,20 @@
     ghost.querySelectorAll("[data-flip]").forEach((node) => {
       node.style.transform = "";
     });
+    ghost.style.transform = "translateX(" + (startX - dir * width).toFixed(2) + "px)";
     viewport.appendChild(ghost);
     hideTip();
-    const sliding = existing && Math.abs(existing.x) > 28;
     const first = sliding ? null : captureFlip(body);
     renderDashboard(data);
     boardReady = true;
-    const travel = dir * width;
+    body.dataset.slideDir = String(dir);
+    body.dataset.slideWidth = String(width);
     if (sliding) {
-      springTo(body, { x: 0 }, { write: writeSlide, kick: { x: dir * width * 1.4 } });
+      springTo(body, { x: 0 }, { write: writeBoardSlide });
     } else {
-      springTo(body, { x: 0 }, { write: writeSlide, jump: { x: travel } });
+      springTo(body, { x: 0 }, { write: writeBoardSlide, jump: { x: startX } });
       playFlip(body, first);
     }
-    springTo(ghost, { x: dir > 0 ? -width * 0.34 : width * 0.34 }, { write: writeSlide, jump: { x: 0 } });
   }
 
   function fetchFresh(view) {

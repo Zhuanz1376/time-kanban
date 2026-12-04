@@ -76,6 +76,8 @@ class ChartUiTests(unittest.TestCase):
         self.assertIn("function refreshView", self.js)
         self.assertIn("refreshView(view)", self.js)
         self.assertIn("refreshOpenDurations", self.js)
+        self.assertIn("startX - dir * width", self.js)
+        self.assertNotIn("width * 0.34", self.js)
         self.assertIn("slide-from-right", self.js)
         self.assertIn("function springTo", self.js)
         self.assertIn("function playFlip", self.js)

@@ -876,10 +876,13 @@ body.is-ready .shell { animation: valley-ui 1.6s ease forwards; }
 
 .page.leave-right { animation: slide-out-right 340ms var(--ease) forwards; }
 
-.board-viewport { position: relative; overflow-x: clip; overflow-y: visible; }
+.board-viewport { position: relative; overflow: clip; }
+
+#board-body { position: relative; z-index: 1; }
 
 .board-ghost {
   position: absolute;
+  z-index: 0;
   inset: 0;
   pointer-events: none;
 }
