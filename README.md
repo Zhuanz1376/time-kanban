@@ -1,1 +1,145 @@
-# time-kanban
+# 时间看板
+
+macOS 记下前台 App 的时长，本机网页看板把它摊开。时长和趋势免费；AI 今日解读计划 ¥0.99 解锁，这一版还没有接入模型和支付。
+
+用量默认只存在这台电脑的 SQLite 里，看板不会把它上传。
+
+## 这一版做了什么
+
+- macOS 采集器：每隔几秒询问当前最前面的 App，把持续时长写入本机 SQLite。
+- 本机看板：今日 / 本周 / 本月、分类、App 时长榜、和上一同期的对比、设置、付费说明。
+- 匿名模式默认开启。现在还不采集网站；一旦有网站记录，看板默认只显示类别，不显示具体网站名。
+
+## 这一版没做什么
+
+- 不采集网站。浏览器扩展和浏览历史都还没做。
+- 不调用智谱，也不接支付宝。付费页不能付款，也不能把未付款标成已付款。
+- 不提供公网部署，服务只监听本机回环地址。
+
+采集做不到「自动覆盖一切」。它只看见 macOS 最前面的那个 App，看不见网页地址，看不见后台 App，也看不见睡眠或采集中断的空隙。
+
+## 在这台电脑上看看板
+
+需要 Python 3.11 或更新版本。不需要安装第三方包。
+
+```bash
+python3 -m timekanban.seed_demo
+python3 -m timekanban.server
+```
+
+浏览器打开 <http://127.0.0.1:8765>。
+
+`seed_demo` 写入的是演示数据，页面上会标明。它不是采集结果。删掉演示数据、保留以后真实采集的记录：
+
+```bash
+python3 -m timekanban.seed_demo --clear
+```
+
+没有演示数据、也没有采集时，看板仍能打开，时长为 0。
+
+检查：
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## 在 macOS 上跑采集器
+
+采集器只能在 Mac 上运行。Linux 上执行同一条命令会直接退出，并说明当前系统没有前台应用接口。
+
+### 要授予的权限
+
+1. 打开「系统设置 → 隐私与安全性 → 辅助功能」。
+2. 打开正在运行采集器的那个终端的开关。用「终端」、iTerm，还是 Cursor 自带终端，就打开对应的那一个。
+   这一项让「系统事件」(System Events) 回答：现在最前面的是哪个 App。
+3. 如果系统弹出自动化授权，允许终端控制 System Events。
+4. 不需要屏幕录制。采集器不申请它，也读不到窗口里的网址。
+
+### 运行
+
+在仓库目录：
+
+```bash
+python3 -m timekanban.collector
+```
+
+默认每 5 秒采样一次，写入 `data/timekanban.sqlite`。只采样一次（用来确认权限是否生效）：
+
+```bash
+python3 -m timekanban.collector --once
+```
+
+换数据库或间隔：
+
+```bash
+python3 -m timekanban.collector --interval 5 --db data/timekanban.sqlite
+```
+
+采样失败时，终端会打印上面的权限步骤。授权后重新运行即可。Ctrl+C 停止；已经写下的时长还在。
+
+### 怎样确认一次前台 App 被记下来
+
+1. 让看板服务保持运行：`python3 -m timekanban.server`。
+2. 另开一个终端，运行 `python3 -m timekanban.collector`。
+3. 把某个 App（例如「终端」或「备忘录」）留在最前面，超过一个采样间隔（默认 5 秒）。终端应打印 `记录 <App 名>`。
+4. 看 SQLite。macOS 自带 `sqlite3`：
+
+```bash
+sqlite3 data/timekanban.sqlite "SELECT app_name, duration_seconds, started_at, ended_at FROM sessions WHERE origin = 'collector' ORDER BY id DESC LIMIT 5;"
+```
+
+没有 `sqlite3` 命令时：
+
+```bash
+python3 -c "import sqlite3; c=sqlite3.connect('data/timekanban.sqlite'); print(c.execute(\"SELECT app_name, duration_seconds FROM sessions WHERE origin='collector' ORDER BY id DESC LIMIT 5\").fetchall())"
+```
+
+5. 刷新 <http://127.0.0.1:8765>。该 App 应出现在时长榜里，分类颜色按内置规则或你在设置里改过的结果。
+
+数据库在 `.gitignore` 里，不会被提交。`.env` 同样被忽略。
+
+## 看板里有什么
+
+- 今日：标题、日期、「数据来自本机」、总时长、工作 / 学习 / 娱乐 / 其他、App 时长榜、今日相对昨日同期的增减（增加为红，减少为绿）、默认锁定的 AI 今日解读。
+- 本周、本月：同一套时长和分类，加上每日堆叠，以及相对上一同期的变化。没有记录时是空的，不是编出来的趋势。
+- 设置：匿名模式（默认开）、跨设备同意（默认关，勾选也不会上传）、按 App 修改分类。
+- 付费：免费层和 ¥0.99 的 AI 层并排说明。支付按钮是停用的。
+- 「预览打字机（不是付款）」只在当前这一次打开的页面里播放示例句子，刷新后恢复锁定。那句话会标明不是模型生成。
+
+对比用的是「到当前时刻为止」对上一周期的同一长度，避免刚到周一就和整整上一周比。
+
+## 动效
+
+全部是 CSS 过渡加少量脚本，没有第三方动画库，也没有图表库。环形图、条形和数字在第一次打开时用大约 1.5 秒长出来；今日 / 本周 / 本月切换时内容淡入淡出，选中胶囊会挪过去；条形悬停会稍亮，并浮出名称和时长；预览解锁后的 AI 句子逐字出现。
+
+系统打开「减弱动态效果」时，生长和位移关掉，只保留大约 150 毫秒的淡入淡出。macOS 在「系统设置 → 辅助功能 → 显示 → 减弱动态效果」。Chrome 可以用渲染面板里的 `prefers-reduced-motion: reduce` 模拟。
+
+动画不挡住首屏：页面结构先出来，数字再长。本机接口没有外链字体或脚本。
+
+## 环境变量
+
+密钥只放后端。复制 `.env.example` 为 `.env` 再填，不要提交 `.env`。
+
+| 变量 | 作用 |
+| --- | --- |
+| `ZHIPU_API_KEY` | 留给以后的智谱 GLM。本切片不读取它去发请求。 |
+| `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY` | 留给以后的支付宝。本切片不发起支付。 |
+| `TIMEKANBAN_DB` | SQLite 路径。默认 `data/timekanban.sqlite`。 |
+| `TIMEKANBAN_HOST` | 只接受 `127.0.0.1`、`localhost`、`::1`。 |
+| `TIMEKANBAN_PORT` | 默认 `8765`。 |
+
+前端页面里没有这些密钥，接口响应里也不会带上它们。
+
+## 目录
+
+```
+timekanban/collector.py    macOS 前台 App 轮询
+timekanban/recorder.py     会话怎么累加、空隙怎么丢掉
+timekanban/aggregate.py    今日 / 周 / 月与匿名显示
+timekanban/server.py       本机静态页和 JSON
+timekanban/seed_demo.py    演示数据
+web/                       看板页面
+tests/                     不依赖 macOS 的检查
+```
+
+分类规则盖住常见的工作、学习和娱乐 App，对不上的归到「其他」，可以在设置里改。Safari、微信这类本身说不清用途的，默认是「其他」。

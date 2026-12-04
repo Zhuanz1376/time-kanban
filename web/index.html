@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>时间看板</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%2312130f' width='16' height='16'/%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%23d7b56a' stroke-width='1.5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <div>
+          <p class="eyebrow">本机记录</p>
+          <h1>时间看板</h1>
+        </div>
+      </div>
+      <div class="top-side">
+        <p class="date" id="date-label">今天</p>
+        <p class="local-badge">数据来自本机</p>
+        <nav class="pages" aria-label="页面">
+          <button type="button" class="page-link is-current" data-page="board">看板</button>
+          <button type="button" class="page-link" data-page="settings">设置</button>
+          <button type="button" class="page-link" data-page="pay">付费</button>
+        </nav>
+      </div>
+    </header>
+
+    <section id="page-board" class="page is-shown">
+      <div class="range-row">
+        <div class="range" id="range-tabs" role="tablist" aria-label="时间范围">
+          <span class="thumb" id="range-thumb"></span>
+          <button type="button" role="tab" data-view="today" aria-selected="true">今日</button>
+          <button type="button" role="tab" data-view="week" aria-selected="false">本周</button>
+          <button type="button" role="tab" data-view="month" aria-selected="false">本月</button>
+        </div>
+        <p class="range-label" id="range-label"></p>
+      </div>
+
+      <p class="banner" id="demo-banner" hidden>这些时长里包含演示数据，用来在没有采集器时看版面。演示数据不是这台电脑的真实采集。</p>
+      <p class="banner is-error" id="error-banner" hidden>读不到本机数据。请确认看板服务已在这台电脑上运行。</p>
+
+      <div id="board-body">
+        <div class="hero">
+          <section class="card summary">
+            <div class="donut-wrap">
+              <svg class="donut" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="donut-track" cx="60" cy="60" r="50"></circle>
+                <g id="donut-segs"></g>
+              </svg>
+              <div class="donut-center">
+                <p class="kicker">总时长</p>
+                <p class="total" id="total">0秒</p>
+              </div>
+            </div>
+            <ul class="legend" id="legend">
+              <li><i class="swatch" style="background:#9eb7e8"></i>工作</li>
+              <li><i class="swatch" style="background:#7dcec0"></i>学习</li>
+              <li><i class="swatch" style="background:#e0b15c"></i>娱乐</li>
+              <li><i class="swatch" style="background:#b7b3aa"></i>其他</li>
+            </ul>
+          </section>
+
+          <section class="card compare">
+            <h2 id="compare-title">今日 vs 昨日</h2>
+            <p class="delta" id="delta">持平</p>
+            <p class="compare-detail" id="compare-detail">还没有可比较的时长。</p>
+            <p class="hint">增加用红色，减少用绿色。对比的是到当前时刻为止的上一同期，不是整天对整天。</p>
+            <p class="fun-note" id="fun-note"></p>
+          </section>
+        </div>
+
+        <section class="card" id="trend-card" hidden>
+          <div class="card-head">
+            <h2>每日时长</h2>
+            <p class="sub">按分类叠在一起。没有记录的日子是空的。</p>
+          </div>
+          <div class="trend" id="trend"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>App 时长榜</h2>
+            <p class="sub">颜色跟随分类。网站采集还没接入；以后若记下网站，匿名模式默认只显示类别。</p>
+          </div>
+          <ol class="ranking" id="ranking"></ol>
+        </section>
+
+        <section class="card ai" id="ai-card">
+          <div class="card-head">
+            <h2>AI 今日解读</h2>
+            <p class="sub">时长和趋势免费。总结和一条建议计划用 ¥0.99 解锁。</p>
+          </div>
+          <div id="ai-locked">
+            <p class="lock-state">未解锁</p>
+            <p>默认锁着。本版本没有接入模型，也没有接入支付。</p>
+            <button type="button" class="text-button" id="open-pay">查看免费和 ¥0.99 分别包含什么</button>
+          </div>
+          <div id="ai-preview" hidden>
+            <p class="preview-flag">本地预览 · 不是付款 · 不是模型生成</p>
+            <p class="ai-text" id="ai-text"></p>
+          </div>
+        </section>
+
+        <p class="collection" id="collection-note">采集范围：仅 macOS 前台 App，按采样间隔累计。不包含网站、后台应用，也不包含睡眠或采集中断的空隙。</p>
+      </div>
+    </section>
+
+    <section id="page-settings" class="page">
+      <header class="page-intro">
+        <h2>设置</h2>
+        <p>这些选择只存在这台电脑的数据库里。</p>
+      </header>
+
+      <section class="card setting">
+        <label class="switch-row">
+          <input type="checkbox" id="anonymous" checked>
+          <span>
+            <strong>匿名模式</strong>
+            <small>默认开启。网站只显示类别，不显示具体网站名。当前还没有采集网站，开关会先记住，以后接入采集时生效。App 名称仍然显示。</small>
+          </span>
+        </label>
+        <label class="switch-row">
+          <input type="checkbox" id="consent">
+          <span>
+            <strong>同意跨设备汇总</strong>
+            <small>默认关闭。时长默认只存在这台电脑，看板只从本机读取。将来若做跨设备汇总，必须你明确同意，并且只传匿名化统计。</small>
+          </span>
+        </label>
+        <p class="saved" id="settings-note">数据留在这台电脑。勾选同意也不会上传。</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>App 分类</h2>
+          <p class="sub">没手动改过的，按内置规则归类，对不上的算「其他」。你可以改某一个 App 的分类。这里能看到本机记录过的名称，方便修改；看板上的匿名模式仍会隐藏网站名。</p>
+        </div>
+        <ul class="app-list" id="app-list"></ul>
+        <form class="override-form" id="override-form">
+          <input name="target_key" required maxlength="200" placeholder="App 名称，与采集到的名称一致" aria-label="App 名称">
+          <select name="kind" aria-label="类型">
+            <option value="app">App</option>
+            <option value="site">网站</option>
+          </select>
+          <select name="category" aria-label="分类">
+            <option value="work">工作</option>
+            <option value="study">学习</option>
+            <option value="entertainment">娱乐</option>
+            <option value="other">其他</option>
+          </select>
+          <button type="submit">保存分类</button>
+        </form>
+      </section>
+
+      <section class="card prose">
+        <h2>采集方式</h2>
+        <p>macOS 上的采集器每隔几秒问一次系统：现在最前面的是哪个 App，然后把名称和持续时长写入本机 SQLite。它不截屏，不读网页地址，也不记录后面那些没被你看着的 App。</p>
+        <p>需要在「系统设置 → 隐私与安全性 → 辅助功能」里允许运行采集器的终端。若系统另外询问是否允许控制「系统事件」(System Events)，需要点允许。没有这几项权限，采集器写不进数据。</p>
+        <p>电脑睡眠，或采集器停掉超过一小段时间之后，中间的空隙不会记到上一个 App 头上。网站（浏览器扩展或浏览历史）这一版还没有做。</p>
+      </section>
+    </section>
+
+    <section id="page-pay" class="page">
+      <header class="page-intro">
+        <h2>付费</h2>
+        <p>时长和趋势免费。AI 解读是计划中的付费层，这一版还不能付款。</p>
+      </header>
+      <div class="plans">
+        <article class="card plan">
+          <p class="price">免费</p>
+          <ul>
+            <li>今日、本周、本月的时长</li>
+            <li>分类分布</li>
+            <li>App 时长榜和趋势对比</li>
+          </ul>
+          <p class="status is-open">当前可用</p>
+        </article>
+        <article class="card plan">
+          <p class="price">¥0.99</p>
+          <ul>
+            <li>解锁 AI 今日解读</li>
+            <li>一段今天的总结</li>
+            <li>一条建议</li>
+          </ul>
+          <p class="status" id="pay-status">未解锁</p>
+          <button type="button" id="pay-button" disabled>尚未接入支付宝</button>
+          <p class="fine" id="pay-message">本版本不会发起支付，也不会把未付款记成已付款。真实扣款需要接入支付宝之后，由你本人确认。</p>
+        </article>
+      </div>
+      <section class="card dev-preview">
+        <h2>本地预览</h2>
+        <p>下面的按钮只在这一次打开的页面里播放打字机，方便看解锁之后的动效。它不是付款，不会解锁，刷新后恢复锁定。</p>
+        <button type="button" id="preview-ai">预览打字机（不是付款）</button>
+      </section>
+    </section>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

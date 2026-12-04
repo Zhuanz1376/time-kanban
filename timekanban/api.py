@@ -1,0 +1,66 @@
+"""本机 JSON 接口。不返回模型密钥或支付私钥，也没有把账单标成已付款的入口。"""
+
+from datetime import datetime
+
+from timekanban.aggregate import aggregate
+from timekanban.db import delete_override, get_settings, list_targets, save_settings, upsert_override
+
+BILLING = {
+    "ai_unlocked": False,
+    "price_cny": "0.99",
+    "payment_connected": False,
+    "free_includes": ["时长", "分类分布", "趋势"],
+    "paid_includes": ["AI 今日解读：一段总结", "一条建议"],
+    "message": "免费可看时长、分布和趋势。¥0.99 计划解锁 AI 今日解读。本版本没有接入支付，不会扣款，也不能在这里标记为已付款。",
+}
+
+
+def handle(method, path, query, body, conn, now=None):
+    moment = now or datetime.now().astimezone()
+    method = method.upper()
+    try:
+        if method == "GET" and path == "/api/health":
+            return 200, {"ok": True, "storage": "local"}
+        if method == "GET" and path == "/api/dashboard":
+            view = (query or {}).get("view") or "today"
+            return 200, aggregate(conn, view, moment)
+        if method == "GET" and path == "/api/settings":
+            return 200, get_settings(conn)
+        if method == "POST" and path == "/api/settings":
+            return 200, _update_settings(conn, body)
+        if method == "GET" and path == "/api/apps":
+            return 200, {"apps": list_targets(conn)}
+        if method == "POST" and path == "/api/overrides":
+            payload = _object(body)
+            return 200, upsert_override(
+                conn,
+                payload.get("target_key"),
+                payload.get("kind"),
+                payload.get("category"),
+            )
+        if method == "DELETE" and path == "/api/overrides":
+            payload = _object(body)
+            return 200, delete_override(conn, payload.get("target_key"), payload.get("kind"))
+        if method == "GET" and path == "/api/billing":
+            return 200, dict(BILLING)
+        return 404, {"error": "没有这个接口"}
+    except ValueError as exc:
+        return 400, {"error": str(exc)}
+
+
+def _update_settings(conn, body):
+    payload = _object(body)
+    current = get_settings(conn)
+    for key in ("anonymous_mode", "cross_device_consent"):
+        if key not in payload:
+            continue
+        if not isinstance(payload[key], bool):
+            raise ValueError(f"{key} 需要 true 或 false")
+        current[key] = payload[key]
+    return save_settings(conn, current["anonymous_mode"], current["cross_device_consent"])
+
+
+def _object(body):
+    if not isinstance(body, dict):
+        raise ValueError("需要 JSON 对象")
+    return body
