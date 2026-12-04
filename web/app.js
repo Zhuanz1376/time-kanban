@@ -26,6 +26,7 @@
   let quickSuppress = false;
   const viewCache = {};
   const viewLoads = {};
+  const shownSnapshot = {};
   let pendingFlipRect = null;
   const FAN = {
     today: { x: 42, y: 0, r: 9 },
@@ -83,6 +84,8 @@
   document.getElementById("app-list").addEventListener("change", onAppCategory);
   document.getElementById("app-list").addEventListener("click", onRestore);
   window.addEventListener("resize", moveThumb);
+  document.addEventListener("visibilitychange", refreshOpenDurations);
+  window.setInterval(refreshOpenDurations, 15000);
 
   const hash = location.hash.replace("#", "");
   if (VIEWS.indexOf(hash) >= 0) currentView = hash;
@@ -285,12 +288,48 @@
       }
       slideBoard(data, prev, view);
     };
-    if (viewCache[view]) apply(viewCache[view]);
-    else {
-      loadView(view).then(apply).catch(() => {
+    if (viewCache[view]) {
+      shownSnapshot[view] = dashboardSnapshot(viewCache[view]);
+      apply(viewCache[view]);
+      refreshView(view);
+    } else {
+      fetchFresh(view).then((data) => {
+        shownSnapshot[view] = dashboardSnapshot(data);
+        apply(data);
+      }).catch(() => {
         if (currentView === view) document.getElementById("error-banner").hidden = false;
       });
     }
+  }
+
+  function dashboardSnapshot(data) {
+    if (!data) return "";
+    return JSON.stringify({
+      total: data.total_seconds,
+      categories: data.categories,
+      ranking: data.ranking,
+      comparison: data.comparison,
+      trend: data.trend,
+      demo: data.demo_data,
+    });
+  }
+
+  function boardIsSliding() {
+    const body = document.getElementById("board-body");
+    const motion = body && motions.get(body);
+    return Boolean(motion && Math.abs(motion.x - motion.tx) > 12);
+  }
+
+  function paintFresh(view, data) {
+    if (!data || currentView !== view || document.body.dataset.page !== "board") return;
+    const next = dashboardSnapshot(data);
+    if (shownSnapshot[view] === next) return;
+    if (boardIsSliding()) {
+      window.setTimeout(() => paintFresh(view, data), 180);
+      return;
+    }
+    shownSnapshot[view] = next;
+    renderDashboard(data);
   }
 
   function slideBoard(data, prev, view) {
@@ -329,8 +368,7 @@
     springTo(ghost, { x: dir > 0 ? -width * 0.34 : width * 0.34 }, { write: writeSlide, jump: { x: 0 } });
   }
 
-  function loadView(view) {
-    if (viewCache[view]) return Promise.resolve(viewCache[view]);
+  function fetchFresh(view) {
     if (viewLoads[view]) return viewLoads[view];
     const token = ++loadToken;
     viewLoads[view] = fetchJson("/api/dashboard?view=" + encodeURIComponent(view)).then((data) => {
@@ -344,6 +382,25 @@
       if (token) delete viewLoads[view];
     });
     return viewLoads[view];
+  }
+
+  function loadView(view) {
+    if (viewCache[view]) return Promise.resolve(viewCache[view]);
+    return fetchFresh(view);
+  }
+
+  function refreshView(view) {
+    return fetchFresh(view).then((data) => {
+      paintFresh(view, data);
+      return data;
+    }).catch(() => {});
+  }
+
+  function refreshOpenDurations() {
+    if (document.hidden) return;
+    const page = document.body.dataset.page;
+    if (page === "board" && boardReady) refreshView(currentView);
+    else if (page === "home") VIEWS.forEach((view) => fetchFresh(view));
   }
 
   function tuneColor(color) {
