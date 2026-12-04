@@ -1,0 +1,50 @@
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ChartUiTests(unittest.TestCase):
+    def setUp(self):
+        self.html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        self.css = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+        self.js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+
+    def test_charts_link_legend_tooltip_and_keyboard(self):
+        self.assertIn("data-legend", self.js)
+        self.assertIn("data-cat", self.js)
+        self.assertIn("data-tip", self.js)
+        self.assertIn("isolatedCategory", self.js)
+        self.assertIn("aria-pressed", self.js)
+        self.assertIn("只看", self.js)
+        self.assertIn("再点一次显示全部", self.js)
+        self.assertIn('id="chart-tip"', self.html)
+        self.assertIn('id="legend-status"', self.html)
+
+    def test_offline_and_no_skill_branding(self):
+        bundle = self.html + self.css + self.js
+        lowered = bundle.lower()
+        self.assertNotIn("fonts.googleapis", lowered)
+        self.assertNotIn("cdn.", lowered)
+        self.assertNotIn("archify", lowered)
+        self.assertNotIn("beacon", lowered)
+        self.assertNotIn("diagram-design", lowered)
+
+    def test_decorative_art_is_not_interactive(self):
+        self.assertIn("pointer-events: none", self.css)
+        for name in (".lamp", ".beam", ".frieze", ".shore"):
+            self.assertIn(name, self.css)
+        self.assertIn("aria-hidden=\"true\"", self.html)
+
+    def test_pay_button_stays_disabled(self):
+        self.assertIn('id="pay-button" disabled', self.html)
+
+    def test_chart_marks_are_not_given_drop_shadows(self):
+        self.assertNotIn(".bar-fill {\n  box-shadow", self.css)
+        self.assertNotIn(".donut-seg {\n  box-shadow", self.css)
+        self.assertIn(".chart-tip", self.css)
+        self.assertIn("box-shadow: var(--shadow-float)", self.css)
+
+
+if __name__ == "__main__":
+    unittest.main()

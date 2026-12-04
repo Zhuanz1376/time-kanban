@@ -16,6 +16,10 @@
   let countToken = 0;
   let typeTimer = 0;
   let loadToken = 0;
+  let focusCategory = null;
+  let isolatedCategory = null;
+  let latestReport = null;
+  const chartTip = document.getElementById("chart-tip");
 
   const totalEl = document.getElementById("total");
   const legendEl = document.getElementById("legend");
@@ -37,6 +41,8 @@
   });
 
   document.getElementById("open-pay").addEventListener("click", () => showPage("pay"));
+  bindCharts();
+
   document.getElementById("preview-ai").addEventListener("click", () => {
     previewOn = true;
     currentView = "today";
@@ -106,6 +112,7 @@
   }
 
   function renderDashboard(data) {
+    latestReport = data;
     const animate = !introPlayed && !reducedMotion;
     introPlayed = true;
     document.getElementById("date-label").textContent = data.date_label;
@@ -120,6 +127,7 @@
     renderRanking(data.ranking, animate);
     renderTrend(data, animate);
     renderAI(data.view);
+    applyChartFocus();
     requestAnimationFrame(moveThumb);
   }
 
@@ -127,17 +135,25 @@
     legendEl.replaceChildren();
     categories.forEach((category) => {
       const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "legend-btn";
+      button.dataset.legend = category.key;
+      button.dataset.cat = category.key;
+      button.dataset.tip = tipLine(category.label, category.seconds, total);
+      button.setAttribute("aria-pressed", "false");
       const swatch = document.createElement("i");
       swatch.className = "swatch";
+      swatch.setAttribute("aria-hidden", "true");
       if (/^#[0-9a-fA-F]{6}$/.test(category.color)) swatch.style.background = category.color;
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = category.label;
       const meta = document.createElement("span");
       meta.className = "meta";
-      const share = total ? Math.round((category.seconds / total) * 100) : 0;
-      meta.textContent = formatDuration(category.seconds) + " · " + share + "%";
-      item.append(swatch, name, meta);
+      meta.textContent = formatDuration(category.seconds) + " · " + shareText(category.seconds, total);
+      button.append(swatch, name, meta);
+      item.appendChild(button);
       legendEl.appendChild(item);
     });
   }
@@ -160,6 +176,11 @@
       circle.setAttribute("fill", "none");
       circle.setAttribute("stroke-width", "8");
       if (/^#[0-9a-fA-F]{6}$/.test(category.color)) circle.setAttribute("stroke", category.color);
+      circle.dataset.cat = category.key;
+      circle.dataset.tip = tipLine(category.label, category.seconds, total);
+      circle.setAttribute("tabindex", "0");
+      circle.setAttribute("role", "button");
+      circle.setAttribute("aria-label", circle.dataset.tip);
       circle.style.strokeDashoffset = String(circumference * 0.25 - walked);
       const finalDash = length + " " + (circumference - length);
       if (animate) {
@@ -202,6 +223,11 @@
     items.forEach((item, index) => {
       const row = document.createElement("li");
       row.className = "rank";
+      row.dataset.cat = item.category;
+      row.dataset.tip = tipLine(item.display_name, item.seconds, totalSeconds());
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      row.setAttribute("aria-label", row.dataset.tip);
       const name = document.createElement("span");
       name.className = "rank-name";
       name.textContent = item.display_name;
@@ -221,11 +247,7 @@
       } else {
         fill.style.width = width;
       }
-      const tip = document.createElement("div");
-      tip.className = "tip";
-      tip.setAttribute("role", "tooltip");
-      tip.textContent = item.display_name + " · " + formatDuration(item.seconds);
-      hit.append(fill, tip);
+      hit.appendChild(fill);
       const time = document.createElement("span");
       time.className = "rank-time";
       time.textContent = formatDuration(item.seconds);
@@ -252,6 +274,15 @@
         if (category && /^#[0-9a-fA-F]{6}$/.test(category.color)) seg.style.background = category.color;
         const seconds = (point.categories && point.categories[key]) || 0;
         const height = (seconds / max) * 100 + "%";
+        seg.dataset.cat = key;
+        if (seconds > 0 && category) {
+          seg.dataset.tip = category.label + " · " + point.date + " · " + formatDuration(seconds) + " · " + shareText(seconds, point.seconds);
+          seg.tabIndex = 0;
+          seg.setAttribute("role", "button");
+          seg.setAttribute("aria-label", seg.dataset.tip);
+        } else {
+          seg.classList.add("is-empty");
+        }
         if (animate) {
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
@@ -266,11 +297,8 @@
       const label = document.createElement("span");
       label.className = "trend-label";
       label.textContent = point.label;
-      const tip = document.createElement("div");
-      tip.className = "tip";
-      tip.setAttribute("role", "tooltip");
-      tip.textContent = point.date + " · " + formatDuration(point.seconds);
-      col.append(tip, stack, label);
+      stack.dataset.tip = point.date + " · " + formatDuration(point.seconds) + " · " + shareText(point.seconds, totalSeconds());
+      col.append(stack, label);
       trendEl.appendChild(col);
     });
   }
@@ -479,6 +507,104 @@
     if (hours > 0) return hours + "小时" + minutes + "分";
     if (minutes > 0) return minutes + "分钟";
     return seconds + "秒";
+  }
+
+  function shareText(part, total) {
+    if (!total) return "0%";
+    return Math.round((part / total) * 100) + "%";
+  }
+
+  function tipLine(name, seconds, total) {
+    return name + " · " + formatDuration(seconds) + " · " + shareText(seconds, total);
+  }
+
+  function totalSeconds() {
+    return latestReport ? latestReport.total_seconds : 0;
+  }
+
+  function placeTip(el) {
+    if (!chartTip || !el || !el.dataset || !el.dataset.tip) {
+      hideTip();
+      return;
+    }
+    const box = el.getBoundingClientRect();
+    chartTip.hidden = false;
+    chartTip.textContent = el.dataset.tip;
+    chartTip.style.left = (box.left + box.width / 2) + "px";
+    chartTip.style.top = Math.max(12, box.top) + "px";
+  }
+
+  function hideTip() {
+    if (!chartTip) return;
+    chartTip.hidden = true;
+    chartTip.textContent = "";
+  }
+
+  function applyChartFocus() {
+    const active = focusCategory || isolatedCategory;
+    document.querySelectorAll("[data-cat]").forEach((el) => {
+      const match = Boolean(active) && el.dataset.cat === active;
+      el.classList.toggle("is-dim", Boolean(active) && !match);
+      el.classList.toggle("is-hot", match);
+    });
+    document.querySelectorAll("[data-legend]").forEach((el) => {
+      const on = isolatedCategory === el.dataset.legend;
+      el.classList.toggle("is-isolated", on);
+      el.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    const status = document.getElementById("legend-status");
+    if (!status) return;
+    if (!isolatedCategory) {
+      status.textContent = "";
+      return;
+    }
+    const name = document.querySelector('[data-legend="' + isolatedCategory + '"] .name');
+    status.textContent = "只看" + (name ? name.textContent : "") + "。再点一次显示全部。";
+  }
+
+  function bindCharts() {
+    const board = document.getElementById("board-body");
+    board.addEventListener("mouseover", (event) => {
+      const mark = event.target.closest("[data-cat]");
+      const tipHost = event.target.closest("[data-tip]");
+      if (mark && board.contains(mark)) {
+        focusCategory = mark.dataset.cat;
+        applyChartFocus();
+      }
+      if (tipHost && board.contains(tipHost)) placeTip(tipHost);
+    });
+    board.addEventListener("mouseout", (event) => {
+      const next = event.relatedTarget;
+      const nextMark = next && next.closest ? next.closest("[data-cat]") : null;
+      const nextTip = next && next.closest ? next.closest("[data-tip]") : null;
+      const mark = event.target.closest("[data-cat]");
+      if (mark && (!nextMark || nextMark.dataset.cat !== mark.dataset.cat)) {
+        focusCategory = null;
+        applyChartFocus();
+      }
+      if (!nextTip) hideTip();
+    });
+    board.addEventListener("focusin", (event) => {
+      const mark = event.target.closest("[data-cat]");
+      if (!mark || !board.contains(mark)) return;
+      focusCategory = mark.dataset.cat;
+      applyChartFocus();
+      placeTip(mark);
+    });
+    board.addEventListener("focusout", (event) => {
+      const next = event.relatedTarget;
+      const nextMark = next && next.closest ? next.closest("[data-cat]") : null;
+      if (nextMark) return;
+      focusCategory = null;
+      applyChartFocus();
+      hideTip();
+    });
+    legendEl.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-legend]");
+      if (!button) return;
+      isolatedCategory = isolatedCategory === button.dataset.legend ? null : button.dataset.legend;
+      applyChartFocus();
+    });
   }
 
   function formatDelta(delta) {

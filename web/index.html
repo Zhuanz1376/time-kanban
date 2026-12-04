@@ -75,12 +75,15 @@
                 <p class="total" id="total">0秒</p>
               </div>
             </div>
+            <div class="legend-col">
+            <p class="legend-status" id="legend-status" aria-live="polite"></p>
             <ul class="legend" id="legend">
               <li><i class="swatch" style="background:#2f5bd0"></i>工作</li>
               <li><i class="swatch" style="background:#0e8a74"></i>学习</li>
               <li><i class="swatch" style="background:#c47a14"></i>娱乐</li>
               <li><i class="swatch" style="background:#7c7590"></i>其他</li>
             </ul>
+            </div>
           </section>
 
           <section class="card compare">
@@ -228,6 +231,7 @@
       </g>
     </svg>
   </div>
+  <div id="chart-tip" class="chart-tip" role="tooltip" hidden></div>
   <script src="/app.js"></script>
 </body>
 </html>

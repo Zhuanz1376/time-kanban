@@ -13,6 +13,11 @@
   font-size: 16px;
   font-weight: 400;
   line-height: 1.55;
+  --shadow-float:
+    0 1px 2px oklch(0 0 0 / 0.06),
+    0 8px 20px oklch(0 0 0 / 0.08);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 * { box-sizing: border-box; }
@@ -45,9 +50,19 @@ h1, h2, .total, .delta, .price {
   color: var(--ink);
 }
 
-h1 { font-size: 40px; line-height: 1.15; }
+h1 {
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
 
-h2 { font-size: 22px; line-height: 1.25; }
+h2 {
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
 
 .shell {
   width: min(1120px, 100%);
@@ -129,7 +144,7 @@ h2 { font-size: 22px; line-height: 1.25; }
   margin: 28px 0 0 -40px;
 }
 
-.page-link, .text-button, .override-form button, .dev-preview button, .plan button {
+.page-link, .text-button, .override-form button, .dev-preview button, .plan button, .legend-btn {
   height: 36px;
   padding: 0 16px;
   border: 1px solid var(--ink);
@@ -139,16 +154,22 @@ h2 { font-size: 22px; line-height: 1.25; }
   font-size: 14px;
   font-weight: 500;
   line-height: 34px;
-  transition: background-color 150ms ease-out, color 150ms ease-out, opacity 150ms ease-out;
+  transition: background-color 150ms ease-out, color 150ms ease-out, opacity 150ms ease-out, transform 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.page-link:hover, .text-button:hover { background: rgba(30, 74, 223, 0.08); }
+@media (hover: hover) {
+  .page-link:hover, .text-button:hover, .legend-btn:hover { background: rgba(30, 74, 223, 0.08); }
+  .page-link:active, .text-button:active, .override-form button:active, .dev-preview button:active, .legend-btn:active {
+    transform: scale(0.96);
+  }
+}
 
 .page-link.is-current,
 .override-form button,
 .dev-preview button {
   background: var(--ink);
   color: var(--light);
+  box-shadow: var(--shadow-float);
 }
 
 .page-link.is-current:hover,
@@ -169,7 +190,8 @@ h2 { font-size: 22px; line-height: 1.25; }
   padding: 4px;
   border: 1px solid var(--ink);
   border-radius: 999px;
-  background: transparent;
+  background: var(--paper);
+  box-shadow: var(--shadow-float);
 }
 
 .range button {
@@ -249,7 +271,7 @@ h2 { font-size: 22px; line-height: 1.25; }
   stroke-width: 8;
 }
 
-.donut-seg { transition: stroke-dasharray 1.5s ease-out; }
+.donut-seg { transition: stroke-dasharray 1.5s ease-out, opacity 150ms ease-out; }
 
 .donut-center {
   position: absolute;
@@ -281,7 +303,37 @@ h2 { font-size: 22px; line-height: 1.25; }
   gap: 12px;
 }
 
-.legend li { display: flex; align-items: baseline; gap: 8px; font-size: 15px; color: var(--ink); }
+.legend li { display: block; }
+
+.legend-btn {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 8px;
+  height: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-color: transparent;
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: start;
+  color: var(--ink);
+}
+
+.legend-btn.is-isolated {
+  border-color: var(--ink);
+  background: rgba(30, 74, 223, 0.08);
+}
+
+.legend-col { flex: 1; min-width: 220px; }
+
+.legend-status {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.legend-status:empty { display: none; }
 
 .legend .name { min-width: 32px; }
 
@@ -350,7 +402,7 @@ h2 { font-size: 22px; line-height: 1.25; }
   width: 0;
   border-radius: 2px;
   transform-origin: left center;
-  transition: width 1.5s ease-out, filter 150ms ease-out;
+  transition: width 1.5s ease-out, opacity 150ms ease-out;
 }
 
 .tip {
@@ -370,15 +422,15 @@ h2 { font-size: 22px; line-height: 1.25; }
   z-index: 2;
 }
 
-.rank:hover .bar-fill,
-.bar-hit:hover .bar-fill,
-.trend-col:hover .trend-stack {
-  filter: brightness(0.88);
-}
+[data-cat].is-dim { opacity: 0.28; }
 
-.rank:hover .tip,
-.bar-hit:hover .tip,
-.trend-col:hover .tip { opacity: 1; }
+[data-cat].is-hot { opacity: 1; }
+
+.rank.is-hot .bar-fill,
+.trend-seg.is-hot {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
 
 .empty { color: var(--soft); padding: 8px 0; font-size: 14px; }
 
@@ -414,8 +466,10 @@ h2 { font-size: 22px; line-height: 1.25; }
 .trend-seg {
   width: 100%;
   height: 0;
-  transition: height 1.5s ease-out;
+  transition: height 1.5s ease-out, opacity 150ms ease-out;
 }
+
+.trend-seg.is-empty { pointer-events: none; }
 
 .trend-label { color: var(--soft); font-size: 12px; }
 
@@ -464,11 +518,11 @@ h2 { font-size: 22px; line-height: 1.25; }
 
 .app-list select, .override-form select, .override-form input {
   height: 36px;
-  background: transparent;
+  background: var(--paper);
   border: 1px solid var(--ink);
   border-radius: 999px;
   padding: 0 14px;
-  font-size: 14px;
+  font-size: 16px;
   color: var(--ink);
 }
 
@@ -497,6 +551,23 @@ h2 { font-size: 22px; line-height: 1.25; }
 }
 
 .fine { margin-top: 12px; }
+
+.chart-tip {
+  position: fixed;
+  z-index: 5;
+  max-width: 280px;
+  padding: 6px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 8px));
+}
 
 .page { display: none; }
 
@@ -538,9 +609,17 @@ h2 { font-size: 22px; line-height: 1.25; }
   .thumb,
   .page-link,
   .text-button,
+  .legend-btn,
   .override-form button,
   .dev-preview button {
     transition: none;
+  }
+  .page-link:active,
+  .text-button:active,
+  .legend-btn:active,
+  .override-form button:active,
+  .dev-preview button:active {
+    transform: none;
   }
   .tip { transition: opacity 150ms linear; }
 }
