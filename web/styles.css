@@ -294,10 +294,8 @@ h2 {
   transform-box: fill-box;
   transform-origin: center;
   transform: translate(var(--dx, 0px), var(--dy, 0px));
-  transition: transform 150ms var(--ease);
+  transition: none;
 }
-
-.donut-piece.is-tracking .donut-visual { transition: transform 40ms linear; }
 
 .donut-slice {
   fill: none;
@@ -440,12 +438,7 @@ h2 {
 .chart-face {
   pointer-events: none;
   transform-origin: center center;
-  transition: transform 150ms var(--ease), box-shadow 150ms ease-out, filter 150ms ease-out;
-}
-
-.rank.is-tracking .chart-face,
-.trend-seg.is-tracking .chart-face {
-  transition: transform 40ms linear, box-shadow 150ms ease-out, filter 150ms ease-out;
+  transition: box-shadow 150ms ease-out, filter 150ms ease-out;
 }
 
 .rank.is-raised,
@@ -707,7 +700,7 @@ h2 {
 
 .page { display: none; }
 
-.page.is-shown { display: block; animation: fadein 200ms ease-out; }
+.page.is-shown { display: block; }
 
 .page.is-shown.slide-from-right { animation: slide-in-right 340ms var(--ease); }
 
@@ -770,41 +763,72 @@ h2 {
 
 .wallet {
   position: relative;
-  height: 340px;
-  max-width: 440px;
-  margin: 12px auto 32px;
+  height: 460px;
+  max-width: 640px;
+  margin: 18px auto 28px;
 }
 
 .wallet-card {
   position: absolute;
-  left: 0;
-  right: 0;
-  min-height: 200px;
+  width: min(390px, 74%);
   margin: 0;
-  padding: 14px 22px 18px;
+  padding: 0;
   text-align: left;
   color: var(--ink);
-  background: #fffdf8;
-  border: 1px solid rgba(30, 74, 223, 0.16);
-  border-radius: 28px;
-  corner-shape: squircle;
-  corner-shape: superellipse(1.5);
-  box-shadow: 0 12px 28px rgba(42, 67, 143, 0.1);
-  transition: transform 280ms var(--ease), box-shadow 280ms ease-out;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  transform-origin: 50% 110%;
+  transition: none;
 }
 
-.wallet-card:nth-child(1) { top: 88px; z-index: 3; background: #fffdf8; }
+.wallet-face {
+  display: block;
+  min-height: 188px;
+  padding: 14px 22px 18px;
+  border: 1px solid rgba(30, 74, 223, 0.16);
+  border-radius: 28px;
+  background: #fffdf8;
+  box-shadow: 0 16px 30px rgba(42, 67, 143, 0.12);
+  corner-shape: squircle;
+  corner-shape: superellipse(1.5);
+}
 
-.wallet-card:nth-child(2) { top: 44px; z-index: 2; background: #f3f6ff; }
+.wallet-card:nth-child(1) {
+  top: 132px;
+  left: 24%;
+  z-index: 3;
+  transform: translate(42px, 0) rotate(9deg);
+}
 
-.wallet-card:nth-child(3) { top: 0; z-index: 1; background: #e6edfb; }
+.wallet-card:nth-child(1) .wallet-face { background: #fffdf8; }
+
+.wallet-card:nth-child(2) {
+  top: 54px;
+  left: 12%;
+  z-index: 2;
+  transform: translate(-8px, 6px) rotate(-3.5deg);
+}
+
+.wallet-card:nth-child(2) .wallet-face { background: #f3f6ff; }
+
+.wallet-card:nth-child(3) {
+  top: 8px;
+  left: 2%;
+  z-index: 1;
+  transform: translate(-36px, 0) rotate(-14deg);
+}
+
+.wallet-card:nth-child(3) .wallet-face { background: #e6edfb; }
 
 .wallet-card:hover,
 .wallet-card:focus-visible,
-.wallet-card.is-pressing {
-  z-index: 5;
-  transform: translateY(-12px);
-  box-shadow: 0 20px 34px rgba(42, 67, 143, 0.16);
+.wallet-card.is-pressing { z-index: 6; }
+
+.wallet-card:hover .wallet-face,
+.wallet-card:focus-visible .wallet-face,
+.wallet-card.is-pressing .wallet-face {
+  box-shadow: 0 22px 36px rgba(42, 67, 143, 0.18);
 }
 
 .wallet-kicker {
@@ -899,11 +923,14 @@ h2 {
   .legend-btn:active,
   .override-form button:active,
   .dev-preview button:active,
-  .chart-face,
+  .chart-face {
+    transform: none;
+  }
   .wallet-card,
   .wallet-card:hover,
   .wallet-card.is-pressing {
-    transform: none;
+    left: 12% !important;
+    transform: none !important;
   }
   .tip { transition: opacity 150ms linear; }
   .rank,

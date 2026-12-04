@@ -53,23 +53,29 @@
     <section id="page-home" class="page is-shown">
       <header class="page-intro">
         <h2>首页</h2>
-        <p>卡片像票夹一样叠着。点开进入该段时间，长按出现快捷操作。</p>
+        <p>卡片错开，扇形叠着。点开进入该段时间，长按出现快捷操作。</p>
       </header>
       <div class="wallet" id="wallet">
         <button type="button" class="wallet-card" data-open="today" data-label="今日">
-          <span class="wallet-kicker">今日</span>
-          <strong class="wallet-title">今天的时长</strong>
-          <span class="wallet-meta" id="wallet-today">—</span>
+          <span class="wallet-face">
+            <span class="wallet-kicker">今日</span>
+            <strong class="wallet-title">今天的时长</strong>
+            <span class="wallet-meta" id="wallet-today">—</span>
+          </span>
         </button>
         <button type="button" class="wallet-card" data-open="week" data-label="本周">
-          <span class="wallet-kicker">本周</span>
-          <strong class="wallet-title">本周的时长</strong>
-          <span class="wallet-meta" id="wallet-week">—</span>
+          <span class="wallet-face">
+            <span class="wallet-kicker">本周</span>
+            <strong class="wallet-title">本周的时长</strong>
+            <span class="wallet-meta" id="wallet-week">—</span>
+          </span>
         </button>
         <button type="button" class="wallet-card" data-open="month" data-label="本月">
-          <span class="wallet-kicker">本月</span>
-          <strong class="wallet-title">本月的时长</strong>
-          <span class="wallet-meta" id="wallet-month">—</span>
+          <span class="wallet-face">
+            <span class="wallet-kicker">本月</span>
+            <strong class="wallet-title">本月的时长</strong>
+            <span class="wallet-meta" id="wallet-month">—</span>
+          </span>
         </button>
       </div>
       <div id="quick" class="quick" hidden>
@@ -97,7 +103,7 @@
       <div class="board-viewport">
       <div id="board-body">
         <div class="hero">
-          <section class="card summary">
+          <section class="card summary" data-flip="summary">
             <div class="donut-wrap">
               <svg class="donut" viewBox="0 0 120 120">
                 <g id="donut-segs"></g>
@@ -118,7 +124,7 @@
             </div>
           </section>
 
-          <section class="card compare">
+          <section class="card compare" data-flip="compare">
             <h2 id="compare-title">今日 vs 昨日</h2>
             <p class="delta" id="delta">持平</p>
             <p class="compare-detail" id="compare-detail">还没有可比较的时长。</p>

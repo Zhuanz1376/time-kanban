@@ -20,6 +20,17 @@
   let quickSuppress = false;
   const viewCache = {};
   const viewLoads = {};
+  let pendingFlipRect = null;
+  const FAN = {
+    today: { x: 42, y: 0, r: 9 },
+    week: { x: -8, y: 6, r: -3.5 },
+    month: { x: -36, y: 0, r: -14 },
+  };
+  const motions = new Map();
+  let motionRaf = 0;
+  let motionStamp = 0;
+  const SPRING_K = 120;
+  const SPRING_C = 16;
   let previewOn = false;
   let countToken = 0;
   let typeTimer = 0;
@@ -72,6 +83,178 @@
   showPage(initialPage);
   VIEWS.forEach((view) => loadView(view));
 
+  function motionOf(el) {
+    let motion = motions.get(el);
+    if (!motion) {
+      motion = {
+        x: 0, y: 0, r: 0, s: 1, rx: 0, ry: 0,
+        vx: 0, vy: 0, vr: 0, vs: 0, vrx: 0, vry: 0,
+        tx: 0, ty: 0, tr: 0, ts: 1, trx: 0, try_: 0,
+        write: writePlain,
+      };
+      motions.set(el, motion);
+    }
+    return motion;
+  }
+
+  function writePlain(el, motion) {
+    el.style.transform = "translate(" + motion.x.toFixed(2) + "px, " + motion.y.toFixed(2) + "px) rotate(" + motion.r.toFixed(2) + "deg) scale(" + motion.s.toFixed(3) + ")";
+  }
+
+  function writeTilt(el, motion) {
+    el.style.transform = "perspective(720px) translate(" + motion.x.toFixed(2) + "px, " + motion.y.toFixed(2) + "px) scale(" + motion.s.toFixed(3) + ") rotateX(" + motion.rx.toFixed(2) + "deg) rotateY(" + motion.ry.toFixed(2) + "deg)";
+  }
+
+  function writeSlide(el, motion) {
+    el.style.transform = "translateX(" + motion.x.toFixed(2) + "px)";
+  }
+
+  function writeDonut(el, motion) {
+    const piece = el.closest(".donut-piece");
+    const dx = piece ? (piece.style.getPropertyValue("--dx") || "0px") : "0px";
+    const dy = piece ? (piece.style.getPropertyValue("--dy") || "0px") : "0px";
+    el.style.transform = "translate(" + dx + ", " + dy + ") translateY(" + motion.y.toFixed(2) + "px) scale(" + motion.s.toFixed(3) + ") rotateX(" + motion.rx.toFixed(2) + "deg) rotateY(" + motion.ry.toFixed(2) + "deg)";
+  }
+
+  function assignPose(motion, pose, current) {
+    ["x", "y", "r", "s", "rx", "ry"].forEach((key) => {
+      if (pose[key] == null) return;
+      const targetKey = key === "ry" ? "try_" : "t" + key;
+      motion[targetKey] = pose[key];
+      if (current) motion[key] = pose[key];
+    });
+  }
+
+  function springTo(el, target, options) {
+    if (!el) return;
+    const opts = options || {};
+    const known = motions.get(el);
+    const motion = motionOf(el);
+    if (opts.write) motion.write = opts.write;
+    if (reducedMotion) {
+      assignPose(motion, target, true);
+      motion.vx = motion.vy = motion.vr = motion.vs = motion.vrx = motion.vry = 0;
+      motion.write(el, motion);
+      return;
+    }
+    if (opts.jump) assignPose(motion, opts.jump, true);
+    else if (!known) assignPose(motion, target, true);
+    motion.write(el, motion);
+    assignPose(motion, target, false);
+    if (opts.kick) {
+      motion.vx += opts.kick.x || 0;
+      motion.vy += opts.kick.y || 0;
+      motion.vr += opts.kick.r || 0;
+    }
+    if (!motionRaf) {
+      motionStamp = performance.now();
+      motionRaf = requestAnimationFrame(stepSprings);
+    }
+  }
+
+  function seedMotion(el, pose, write) {
+    const motion = motionOf(el);
+    if (write) motion.write = write;
+    assignPose(motion, pose, true);
+    motion.vx = motion.vy = motion.vr = motion.vs = motion.vrx = motion.vry = 0;
+    motion.write(el, motion);
+  }
+
+  function stepChannel(motion, key, velKey, target, dt) {
+    const accel = (target - motion[key]) * SPRING_K - motion[velKey] * SPRING_C;
+    motion[velKey] += accel * dt;
+    motion[key] += motion[velKey] * dt;
+  }
+
+  function springSettled(motion) {
+    return Math.abs(motion.x - motion.tx) < 0.6 && Math.abs(motion.y - motion.ty) < 0.6 &&
+      Math.abs(motion.r - motion.tr) < 0.2 && Math.abs(motion.s - motion.ts) < 0.004 &&
+      Math.abs(motion.rx - motion.trx) < 0.2 && Math.abs(motion.ry - motion.try_) < 0.2 &&
+      Math.abs(motion.vx) < 8 && Math.abs(motion.vy) < 8 && Math.abs(motion.vr) < 4 &&
+      Math.abs(motion.vs) < 0.05 && Math.abs(motion.vrx) < 4 && Math.abs(motion.vry) < 4;
+  }
+
+  function stepSprings(now) {
+    const dt = Math.min(0.034, Math.max(0.001, (now - motionStamp) / 1000));
+    motionStamp = now;
+    let moving = false;
+    motions.forEach((motion, el) => {
+      if (!el.isConnected) {
+        motions.delete(el);
+        return;
+      }
+      stepChannel(motion, "x", "vx", motion.tx, dt);
+      stepChannel(motion, "y", "vy", motion.ty, dt);
+      stepChannel(motion, "r", "vr", motion.tr, dt);
+      stepChannel(motion, "s", "vs", motion.ts, dt);
+      stepChannel(motion, "rx", "vrx", motion.trx, dt);
+      stepChannel(motion, "ry", "vry", motion.try_, dt);
+      if (springSettled(motion)) {
+        motion.x = motion.tx;
+        motion.y = motion.ty;
+        motion.r = motion.tr;
+        motion.s = motion.ts;
+        motion.rx = motion.trx;
+        motion.ry = motion.try_;
+        motion.vx = motion.vy = motion.vr = motion.vs = motion.vrx = motion.vry = 0;
+        motion.write(el, motion);
+        if (el.classList.contains("board-ghost")) {
+          el.remove();
+          motions.delete(el);
+        } else if (el.classList.contains("is-leaving")) {
+          el.classList.remove("is-leaving", "leave-left", "leave-right");
+          el.style.transform = "";
+          motions.delete(el);
+        }
+        return;
+      }
+      motion.write(el, motion);
+      moving = true;
+    });
+    motionRaf = moving ? requestAnimationFrame(stepSprings) : 0;
+  }
+
+  function captureFlip(root) {
+    const map = new Map();
+    if (!root) return map;
+    const rootBox = root.getBoundingClientRect();
+    root.querySelectorAll("[data-flip]").forEach((el) => {
+      const box = el.getBoundingClientRect();
+      map.set(el.dataset.flip, {
+        left: box.left - rootBox.left,
+        top: box.top - rootBox.top,
+        width: box.width,
+        height: box.height,
+      });
+    });
+    return map;
+  }
+
+  function playFlip(root, first) {
+    if (reducedMotion || !root || !first) return;
+    const rootBox = root.getBoundingClientRect();
+    root.querySelectorAll("[data-flip]").forEach((el) => {
+      const prev = first.get(el.dataset.flip);
+      if (!prev) return;
+      const box = el.getBoundingClientRect();
+      const dx = prev.left - (box.left - rootBox.left);
+      const dy = prev.top - (box.top - rootBox.top);
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      springTo(el, { x: 0, y: 0 }, { jump: { x: dx, y: dy } });
+    });
+  }
+
+  function playFlipRect(el, rect) {
+    if (!el || !rect || reducedMotion) return;
+    const box = el.getBoundingClientRect();
+    const dx = rect.left - box.left;
+    const dy = rect.top - box.top;
+    const scale = ((rect.width / Math.max(box.width, 1)) + (rect.height / Math.max(box.height, 1))) / 2;
+    springTo(el, { x: 0, y: 0, s: 1 }, {
+      jump: { x: dx, y: dy, s: Math.max(0.45, Math.min(scale, 1.2)) },
+    });
+  }
+
   function selectView(view, options) {
     const instant = options && options.instant;
     const prev = currentView;
@@ -86,6 +269,7 @@
       if (!data || currentView !== view) return;
       document.getElementById("error-banner").hidden = true;
       if (instant || reducedMotion || first) {
+        if (options && options.origin) pendingFlipRect = options.origin;
         renderDashboard(data);
         boardReady = true;
         return;
@@ -104,24 +288,36 @@
     const body = document.getElementById("board-body");
     const viewport = body.parentNode;
     const dir = VIEWS.indexOf(view) >= VIEWS.indexOf(prev) ? 1 : -1;
-    viewport.querySelectorAll(".board-ghost").forEach((node) => node.remove());
+    const width = Math.max(viewport.clientWidth || 0, 360);
+    const slideFromRight = "slide-from-right";
+    body.dataset.slide = dir > 0 ? slideFromRight : "slide-from-left";
+    const existing = motions.get(body);
+    viewport.querySelectorAll(".board-ghost").forEach((node) => {
+      motions.delete(node);
+      node.remove();
+    });
     const ghost = body.cloneNode(true);
     ghost.removeAttribute("id");
     ghost.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
     ghost.classList.add("board-ghost");
     ghost.setAttribute("aria-hidden", "true");
+    ghost.querySelectorAll("[data-flip]").forEach((node) => {
+      node.style.transform = "";
+    });
     viewport.appendChild(ghost);
     hideTip();
+    const sliding = existing && Math.abs(existing.x) > 28;
+    const first = sliding ? null : captureFlip(body);
     renderDashboard(data);
     boardReady = true;
-    body.classList.remove("slide-from-right", "slide-from-left");
-    void body.offsetWidth;
-    body.classList.add(dir > 0 ? "slide-from-right" : "slide-from-left");
-    ghost.classList.add(dir > 0 ? "ghost-to-left" : "ghost-to-right");
-    window.setTimeout(() => {
-      ghost.remove();
-      body.classList.remove("slide-from-right", "slide-from-left");
-    }, 360);
+    const travel = dir * width;
+    if (sliding) {
+      springTo(body, { x: 0 }, { write: writeSlide, kick: { x: dir * width * 1.4 } });
+    } else {
+      springTo(body, { x: 0 }, { write: writeSlide, jump: { x: travel } });
+      playFlip(body, first);
+    }
+    springTo(ghost, { x: dir > 0 ? -width * 0.34 : width * 0.34 }, { write: writeSlide, jump: { x: 0 } });
   }
 
   function loadView(view) {
@@ -156,7 +352,9 @@
     });
     if (!same && prev && next) {
       document.querySelectorAll(".page.is-leaving").forEach((page) => {
+        motions.delete(page);
         page.classList.remove("is-leaving", "leave-left", "leave-right");
+        page.style.transform = "";
       });
       const prevName = prev.id.replace("page-", "");
       const dir = PAGES.indexOf(name) >= PAGES.indexOf(prevName) ? 1 : -1;
@@ -165,12 +363,20 @@
       next.classList.remove("slide-from-left", "slide-from-right");
       next.classList.add("is-shown");
       if (slide) {
+        const travel = dir * Math.max(next.clientWidth || 0, 420);
+        const slideFromRight = "slide-from-right";
+        next.dataset.slide = dir > 0 ? slideFromRight : "slide-from-left";
         prev.classList.add("is-leaving", dir > 0 ? "leave-left" : "leave-right");
-        next.classList.add(dir > 0 ? "slide-from-right" : "slide-from-left");
-        window.setTimeout(() => {
-          prev.classList.remove("is-leaving", "leave-left", "leave-right");
-          next.classList.remove("slide-from-left", "slide-from-right");
-        }, 360);
+        const leaving = motions.get(next);
+        if (leaving && Math.abs(leaving.x) > 24) {
+          springTo(next, { x: 0 }, { write: writeSlide, kick: { x: dir * 360 } });
+        } else {
+          springTo(next, { x: 0 }, { write: writeSlide, jump: { x: travel } });
+        }
+        springTo(prev, { x: dir > 0 ? -travel * 0.4 : travel * 0.4 }, { write: writeSlide, jump: { x: 0 } });
+      } else {
+        next.style.transform = "";
+        prev.style.transform = "";
       }
     }
     pageReady = true;
@@ -184,18 +390,24 @@
   }
 
   function openPeriod(view) {
+    const card = document.querySelector('.wallet-card[data-open="' + view + '"]');
+    const origin = card ? card.getBoundingClientRect() : null;
     const onBoard = document.getElementById("page-board").classList.contains("is-shown");
     closeQuick();
     if (!onBoard) {
+      poseFan(card);
       currentView = view;
+      pendingFlipRect = origin;
       showPage("board", { skipLoad: true });
-      selectView(view, { instant: true });
+      selectView(view, { instant: true, origin: origin });
       return;
     }
     selectView(view);
   }
 
   function renderDashboard(data) {
+    const board = document.getElementById("board-body");
+    const first = captureFlip(board);
     latestReport = data;
     const animate = !introPlayed && !reducedMotion;
     introPlayed = true;
@@ -214,6 +426,11 @@
     renderTrend(data, animate);
     renderAI(data.view);
     applyChartFocus();
+    playFlip(board, first);
+    if (pendingFlipRect) {
+      playFlipRect(board.querySelector("[data-flip='summary']"), pendingFlipRect);
+      pendingFlipRect = null;
+    }
     requestAnimationFrame(moveThumb);
   }
 
@@ -221,6 +438,7 @@
     legendEl.replaceChildren();
     categories.forEach((category) => {
       const item = document.createElement("li");
+      item.dataset.flip = "legend-" + category.key;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "legend-btn";
@@ -331,6 +549,7 @@
     items.forEach((item, index) => {
       const row = document.createElement("li");
       row.className = "rank";
+      row.dataset.flip = "rank-" + item.display_name;
       row.dataset.cat = item.category;
       row.dataset.tip = tipLine(item.display_name, item.seconds, totalSeconds());
       row.tabIndex = 0;
@@ -376,6 +595,7 @@
     data.trend.forEach((point) => {
       const col = document.createElement("div");
       col.className = "trend-col";
+      col.dataset.flip = "day-" + point.date;
       const stack = document.createElement("div");
       stack.className = "trend-stack";
       CATEGORIES.forEach(([key]) => {
@@ -673,7 +893,12 @@
     document.querySelectorAll(".donut-visual").forEach((el) => {
       const piece = el.closest(".donut-piece");
       if (piece && piece === raisedCard && !reducedMotion) return;
-      el.style.transform = baseSliceTransform(el);
+      if (reducedMotion) {
+        el.style.transform = baseSliceTransform(el);
+        return;
+      }
+      const hot = piece && piece.classList.contains("is-hot");
+      springTo(el, { y: 0, rx: 0, ry: 0, s: hot ? 1.08 : 1 }, { write: writeDonut });
     });
     document.querySelectorAll("[data-legend]").forEach((el) => {
       const on = isolatedCategory === el.dataset.legend;
@@ -724,16 +949,10 @@
     const py = (event.clientY - box.top) / Math.max(box.height, 1) - 0.5;
     const rotY = Math.max(-8, Math.min(8, px * 14));
     const rotX = Math.max(-8, Math.min(8, -py * 12));
-    const tilt = " perspective(720px) translateY(-6px) scale(1.04) rotateX(" +
-      rotX.toFixed(2) + "deg) rotateY(" + rotY.toFixed(2) + "deg)";
     card.classList.add("is-raised", "is-tracking");
-    if (visual.classList.contains("donut-visual")) {
-      const dx = card.style.getPropertyValue("--dx") || "0px";
-      const dy = card.style.getPropertyValue("--dy") || "0px";
-      visual.style.transform = "translate(" + dx + ", " + dy + ")" + tilt;
-      return;
-    }
-    visual.style.transform = tilt.trim();
+    springTo(visual, { y: -6, s: 1.04, rx: rotX, ry: rotY }, {
+      write: visual.classList.contains("donut-visual") ? writeDonut : writeTilt,
+    });
   }
 
   function settleCard(card) {
@@ -741,11 +960,15 @@
     card.classList.remove("is-raised", "is-tracking");
     const visual = visualOf(card);
     if (!visual) return;
-    if (visual.classList.contains("donut-visual")) {
-      visual.style.transform = baseSliceTransform(visual);
+    if (reducedMotion) {
+      if (visual.classList.contains("donut-visual")) visual.style.transform = baseSliceTransform(visual);
+      else visual.style.transform = "";
       return;
     }
-    visual.style.transform = "";
+    const hot = card.classList.contains("is-hot");
+    springTo(visual, { y: 0, rx: 0, ry: 0, s: hot && visual.classList.contains("donut-visual") ? 1.08 : 1, x: 0, r: 0 }, {
+      write: visual.classList.contains("donut-visual") ? writeDonut : writeTilt,
+    });
   }
 
   function showCardTip(card) {
@@ -835,11 +1058,46 @@
     quick.style.top = Math.min(window.innerHeight - 64, box.bottom + 10) + "px";
   }
 
+  function poseFan(active) {
+    document.querySelectorAll(".wallet-card").forEach((card) => {
+      const rest = FAN[card.dataset.open] || { x: 0, y: 0, r: 0 };
+      let pose = rest;
+      if (active && !reducedMotion) {
+        if (card === active) pose = { x: rest.x * 0.15, y: rest.y - 36, r: rest.r * 0.2 };
+        else {
+          const sign = rest.x < 0 ? -1 : 1;
+          pose = { x: rest.x + sign * 36, y: rest.y + 14, r: rest.r * 1.65 };
+        }
+      }
+      card.style.zIndex = card === active ? "6" : "";
+      if (reducedMotion) return;
+      springTo(card, pose);
+    });
+  }
+
   function bindWallet() {
     const wallet = document.getElementById("wallet");
     const quick = document.getElementById("quick");
     let timer = 0;
     let origin = null;
+    let fanCard = null;
+    if (!reducedMotion) {
+      document.querySelectorAll(".wallet-card").forEach((card) => {
+        const rest = FAN[card.dataset.open];
+        if (rest) seedMotion(card, rest);
+      });
+    }
+    wallet.addEventListener("pointerover", (event) => {
+      const card = event.target.closest(".wallet-card");
+      if (!card || card === fanCard) return;
+      fanCard = card;
+      poseFan(card);
+    });
+    wallet.addEventListener("pointerout", (event) => {
+      if (event.relatedTarget && wallet.contains(event.relatedTarget)) return;
+      fanCard = null;
+      poseFan(null);
+    });
 
     function cancelHold() {
       window.clearTimeout(timer);
