@@ -39,6 +39,14 @@ class ChartUiTests(unittest.TestCase):
     def test_pay_button_stays_disabled(self):
         self.assertIn('id="pay-button" disabled', self.html)
 
+    def test_slices_are_separate_and_bars_use_squircle(self):
+        self.assertIn("annularSlice", self.js)
+        self.assertIn("donut-slice", self.js)
+        self.assertIn("corner-shape: squircle", self.css)
+        self.assertIn("corner-shape: superellipse(1.7)", self.css)
+        self.assertIn(".bar-fill", self.css)
+        self.assertIn(".trend-seg", self.css)
+
     def test_tilt_stays_on_chart_cards_and_skips_reduced_motion(self):
         self.assertIn('".rank, .trend-col, .donut-wrap"', self.js)
         self.assertIn("if (!card || reducedMotion) return;", self.js)

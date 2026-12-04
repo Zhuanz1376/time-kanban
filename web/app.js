@@ -158,43 +158,52 @@
     });
   }
 
+  function annularSlice(cx, cy, innerR, outerR, start, end) {
+    const sweep = end - start;
+    const large = sweep > Math.PI ? 1 : 0;
+    const point = (radius, angle) => [
+      (cx + Math.cos(angle) * radius).toFixed(2),
+      (cy + Math.sin(angle) * radius).toFixed(2),
+    ];
+    const [x0, y0] = point(outerR, start);
+    const [x1, y1] = point(outerR, end);
+    const [x2, y2] = point(innerR, end);
+    const [x3, y3] = point(innerR, start);
+    return "M " + x0 + " " + y0 +
+      " A " + outerR + " " + outerR + " 0 " + large + " 1 " + x1 + " " + y1 +
+      " L " + x2 + " " + y2 +
+      " A " + innerR + " " + innerR + " 0 " + large + " 0 " + x3 + " " + y3 +
+      " Z";
+  }
+
   function drawDonut(categories, animate) {
     const group = document.getElementById("donut-segs");
     group.replaceChildren();
-    const radius = 50;
-    const circumference = 2 * Math.PI * radius;
     const total = categories.reduce((sum, category) => sum + category.seconds, 0);
-    let walked = 0;
-    categories.forEach((category) => {
-      if (!total || !category.seconds) return;
-      const length = (category.seconds / total) * circumference;
-      const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      circle.setAttribute("class", "donut-seg");
-      circle.setAttribute("cx", "60");
-      circle.setAttribute("cy", "60");
-      circle.setAttribute("r", String(radius));
-      circle.setAttribute("fill", "none");
-      circle.setAttribute("stroke-width", "8");
-      if (/^#[0-9a-fA-F]{6}$/.test(category.color)) circle.setAttribute("stroke", category.color);
-      circle.dataset.cat = category.key;
-      circle.dataset.tip = tipLine(category.label, category.seconds, total);
-      circle.setAttribute("tabindex", "0");
-      circle.setAttribute("role", "button");
-      circle.setAttribute("aria-label", circle.dataset.tip);
-      circle.style.strokeDashoffset = String(circumference * 0.25 - walked);
-      const finalDash = length + " " + (circumference - length);
-      if (animate) {
-        circle.style.strokeDasharray = "0 " + circumference;
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            circle.style.strokeDasharray = finalDash;
-          });
-        });
-      } else {
-        circle.style.strokeDasharray = finalDash;
-      }
-      group.appendChild(circle);
-      walked += length;
+    const pieces = categories.filter((category) => category.seconds > 0);
+    if (!total || !pieces.length) return;
+    const gap = pieces.length > 1 ? 0.14 : 0.08;
+    const usable = Math.PI * 2 - gap * pieces.length;
+    let cursor = -Math.PI / 2;
+    pieces.forEach((category) => {
+      const sweep = Math.max(0.05, usable * (category.seconds / total));
+      const start = cursor;
+      const end = cursor + sweep;
+      const mid = (start + end) / 2;
+      const explode = 3.6;
+      const slice = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      slice.setAttribute("class", "donut-slice" + (animate && !reducedMotion ? " is-growing" : ""));
+      slice.setAttribute("d", annularSlice(60, 60, 32, 54, start, end));
+      slice.style.setProperty("--dx", (Math.cos(mid) * explode).toFixed(2) + "px");
+      slice.style.setProperty("--dy", (Math.sin(mid) * explode).toFixed(2) + "px");
+      if (/^#[0-9a-fA-F]{6}$/.test(category.color)) slice.setAttribute("fill", category.color);
+      slice.dataset.cat = category.key;
+      slice.dataset.tip = tipLine(category.label, category.seconds, total);
+      slice.setAttribute("tabindex", "0");
+      slice.setAttribute("role", "button");
+      slice.setAttribute("aria-label", slice.dataset.tip);
+      group.appendChild(slice);
+      cursor = end + gap;
     });
   }
 
@@ -552,6 +561,14 @@
       const match = Boolean(active) && el.dataset.cat === active;
       el.classList.toggle("is-dim", Boolean(active) && !match);
       el.classList.toggle("is-hot", match);
+    });
+    document.querySelectorAll(".donut-slice").forEach((el) => {
+      const dx = el.style.getPropertyValue("--dx") || "0px";
+      const dy = el.style.getPropertyValue("--dy") || "0px";
+      const hot = el.classList.contains("is-hot");
+      el.style.transform = reducedMotion || !hot
+        ? "translate(" + dx + ", " + dy + ")"
+        : "translate(" + dx + ", " + dy + ") scale(1.08)";
     });
     document.querySelectorAll("[data-legend]").forEach((el) => {
       const on = isolatedCategory === el.dataset.legend;
