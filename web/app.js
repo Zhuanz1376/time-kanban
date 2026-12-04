@@ -372,6 +372,7 @@
     document.body.classList.add("is-ready");
     if (!loader) return;
     loader.classList.add("is-leaving");
+    loader.style.pointerEvents = "none";
     window.setTimeout(() => loader.remove(), 1000);
   }
 
@@ -924,6 +925,9 @@
         }),
       });
       noteForConsent(saved);
+      Object.keys(viewCache).forEach((key) => delete viewCache[key]);
+      Object.keys(viewLoads).forEach((key) => delete viewLoads[key]);
+      boardReady = false;
       note.textContent = note.textContent + " 已保存在本机。";
     } catch (error) {
       note.textContent = "没有保存成功。";
@@ -943,6 +947,9 @@
         category: data.get("category"),
       }),
     });
+    Object.keys(viewCache).forEach((key) => delete viewCache[key]);
+    Object.keys(viewLoads).forEach((key) => delete viewLoads[key]);
+    boardReady = false;
     form.reset();
     loadSettings();
   }
@@ -959,6 +966,9 @@
         category: select.value,
       }),
     });
+    Object.keys(viewCache).forEach((key) => delete viewCache[key]);
+    Object.keys(viewLoads).forEach((key) => delete viewLoads[key]);
+    boardReady = false;
     loadSettings();
   }
 
@@ -970,6 +980,9 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ target_key: button.dataset.restore, kind: button.dataset.kind }),
     });
+    Object.keys(viewCache).forEach((key) => delete viewCache[key]);
+    Object.keys(viewLoads).forEach((key) => delete viewLoads[key]);
+    boardReady = false;
     loadSettings();
   }
 
@@ -1020,8 +1033,17 @@
     const detail = document.createElement("span");
     detail.textContent = parts.slice(1).join(" · ");
     chartTip.append(title, detail);
-    chartTip.style.left = (box.left + box.width / 2) + "px";
-    chartTip.style.top = Math.max(12, box.top) + "px";
+    // The CSS transform shifts the tip left by 50% and up by 100% + 10px,
+    // so clamp the anchor point to keep the whole box inside the viewport.
+    const margin = 8;
+    const halfWidth = chartTip.offsetWidth / 2;
+    const height = chartTip.offsetHeight;
+    const minLeft = margin + halfWidth;
+    const maxLeft = window.innerWidth - margin - halfWidth;
+    const minTop = margin + height + 10;
+    const maxTop = window.innerHeight - margin + 10;
+    chartTip.style.left = Math.max(minLeft, Math.min(box.left + box.width / 2, maxLeft)) + "px";
+    chartTip.style.top = Math.max(minTop, Math.min(box.top, maxTop)) + "px";
   }
 
   function hideTip() {
@@ -1253,6 +1275,14 @@
       origin = null;
     }
 
+    function endHold() {
+      cancelHold();
+      // A long press arms quickSuppress so the click from that same gesture is
+      // swallowed. If the pointer is released outside the card that click never
+      // arrives, so drop the flag after this turn instead of eating the next click.
+      window.setTimeout(() => { quickSuppress = false; }, 0);
+    }
+
     wallet.addEventListener("pointerdown", (event) => {
       const card = event.target.closest(".wallet-card");
       if (!card || event.button > 0) return;
@@ -1272,8 +1302,13 @@
       const dy = event.clientY - origin.y;
       if (dx * dx + dy * dy > 100) cancelHold();
     });
-    wallet.addEventListener("pointerup", cancelHold);
-    wallet.addEventListener("pointercancel", cancelHold);
+    wallet.addEventListener("pointerup", endHold);
+    wallet.addEventListener("pointercancel", endHold);
+    document.addEventListener("pointerup", (event) => {
+      if (wallet.contains(event.target)) return;
+      endHold();
+    });
+    document.addEventListener("pointercancel", endHold);
     wallet.addEventListener("contextmenu", (event) => event.preventDefault());
     wallet.addEventListener("click", (event) => {
       const card = event.target.closest(".wallet-card");

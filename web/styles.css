@@ -33,7 +33,7 @@ body {
   background: var(--night);
 }
 
-body[data-page="home"] { overflow: hidden; }
+body[data-page="home"] { overflow: auto; }
 
 body[data-page="board"],
 body[data-page="settings"],
@@ -109,7 +109,7 @@ h2 {
   letter-spacing: 0.16em;
 }
 
-.loader.is-leaving { animation: valley-fade 1s ease forwards; }
+.loader.is-leaving { animation: valley-fade 1s ease forwards; pointer-events: none; }
 
 .shell {
   position: relative;
@@ -1096,9 +1096,10 @@ body.is-ready .shell { animation: valley-ui 1.6s ease forwards; }
   }
   .wallet-card,
   .wallet-card:hover,
+  .wallet-card:focus-visible,
   .wallet-card.is-pressing {
-    left: 12% !important;
-    transform: none !important;
+    animation: none !important;
+    transition: none !important;
   }
   .tip { transition: opacity 150ms linear; }
   .rank,

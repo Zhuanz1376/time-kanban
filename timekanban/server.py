@@ -48,7 +48,15 @@ def make_handler(conn, now_fn=None, web_root=None):
             self._static(parsed.path)
 
         def _api(self, method, parsed):
-            length = int(self.headers.get("Content-Length") or 0)
+            raw_length = self.headers.get("Content-Length") or "0"
+            try:
+                length = int(raw_length)
+            except ValueError:
+                self._json(400, {"error": "请求长度不合法"})
+                return
+            if length < 0:
+                self._json(400, {"error": "请求长度不合法"})
+                return
             if length > 1_000_000:
                 self._json(413, {"error": "请求过大"})
                 return
