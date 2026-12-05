@@ -4,6 +4,7 @@ from datetime import datetime
 
 from timekanban.aggregate import aggregate
 from timekanban.db import delete_override, get_settings, list_targets, save_settings, upsert_override
+from timekanban.goals import coach_payload, list_goals, save_goals
 
 BILLING = {
     "ai_unlocked": False,
@@ -43,6 +44,17 @@ def handle(method, path, query, body, conn, now=None):
             return 200, delete_override(conn, payload.get("target_key"), payload.get("kind"))
         if method == "GET" and path == "/api/billing":
             return 200, dict(BILLING)
+        if method == "GET" and path == "/api/goals":
+            day = (query or {}).get("day") or moment.date().isoformat()
+            return 200, {"day": day, "items": list_goals(conn, day)}
+        if method == "POST" and path == "/api/goals":
+            payload = _object(body)
+            day = payload.get("day") or moment.date().isoformat()
+            return 200, {"day": day, "items": save_goals(conn, day, payload.get("items"))}
+        if method == "POST" and path == "/api/coach":
+            payload = _object(body)
+            report = aggregate(conn, "today", moment)
+            return 200, coach_payload(payload.get("message"), report["review"]["facts"])
         return 404, {"error": "没有这个接口"}
     except ValueError as exc:
         return 400, {"error": str(exc)}

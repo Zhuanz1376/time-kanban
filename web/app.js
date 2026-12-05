@@ -45,6 +45,7 @@
   let focusCategory = null;
   let isolatedCategory = null;
   let latestReport = null;
+  let coachOpen = false;
   let rankingRestOpen = false;
   const openRankApps = new Set();
   const RANK_LIMIT = 10;
@@ -76,6 +77,17 @@
   document.getElementById("anonymous").addEventListener("change", saveSettings);
   document.getElementById("consent").addEventListener("change", saveSettings);
   document.getElementById("override-form").addEventListener("submit", saveOverride);
+  document.getElementById("coach-open").addEventListener("click", () => {
+    coachOpen = !coachOpen;
+    syncCoachPanel();
+  });
+  document.getElementById("coach-form").addEventListener("submit", askCoach);
+  document.getElementById("plan-tomorrow").addEventListener("click", () => {
+    const box = document.getElementById("tomorrow-goals");
+    box.hidden = !box.hidden;
+    if (!box.hidden) loadTomorrow();
+  });
+  document.getElementById("cap-toast-dismiss").addEventListener("click", dismissCapToast);
   document.getElementById("app-list").addEventListener("change", onAppCategory);
   document.getElementById("app-list").addEventListener("click", onRestore);
   window.addEventListener("resize", moveThumb);
@@ -322,6 +334,7 @@
       comparison: data.comparison,
       trend: data.trend,
       demo: data.demo_data,
+      goals: data.goals,
     });
   }
 
@@ -684,7 +697,10 @@
     renderCompare(data);
     renderRanking(data.ranking, animate);
     renderTrend(data, animate);
+    renderGoals(data);
     renderAI(data.view);
+    syncCapToast(data);
+    syncCoachPanel();
     applyChartFocus();
     playFlip(board, first);
     if (pendingFlipRect) {
@@ -715,7 +731,11 @@
       name.textContent = category.label;
       const meta = document.createElement("span");
       meta.className = "meta";
-      meta.textContent = formatDuration(category.seconds) + " · " + shareText(category.seconds, total);
+      const goal = latestReport && (latestReport.goals || []).find((item) => item.key === category.key);
+      meta.textContent = goal
+        ? formatDuration(category.seconds) + " / " + formatGoal(goal.seconds)
+        : formatDuration(category.seconds) + " · " + shareText(category.seconds, total);
+      if (goal && goal.over) button.classList.add("is-over");
       button.append(swatch, name, meta);
       item.appendChild(button);
       legendEl.appendChild(item);
@@ -735,6 +755,7 @@
   }
 
   function drawDonut(categories, animate) {
+    drawGoalRing();
     const group = document.getElementById("donut-segs");
     group.replaceChildren();
     const total = categories.reduce((sum, category) => sum + category.seconds, 0);
@@ -1033,6 +1054,186 @@
 
   function renderAI(view) {
     aiCard.hidden = view !== "today";
+  }
+
+  function syncCoachPanel() {
+    const panel = document.getElementById("coach-panel");
+    if (panel) panel.hidden = !(coachOpen && currentView === "today");
+  }
+
+  function renderGoals(data) {
+    const card = document.getElementById("goals-card");
+    const row = document.getElementById("goal-cards");
+    if (!card || !row) return;
+    const show = data.view === "today" && Array.isArray(data.goals);
+    card.hidden = !show;
+    row.replaceChildren();
+    if (!show) return;
+    data.goals.forEach((goal) => row.appendChild(goalCard(goal, data.date)));
+  }
+
+  function goalCard(goal, day) {
+    const card = document.createElement("article");
+    card.className = "goal-card" + (goal.over ? " is-over" : "");
+    const label = document.createElement("p");
+    label.className = "goal-label";
+    label.textContent = goal.label;
+    const state = document.createElement("p");
+    state.className = "goal-state";
+    const kind = goal.kind === "cap" ? "上限" : "目标";
+    state.textContent = "已用 " + formatGoal(goal.actual_seconds) + " · " + kind + " " + formatGoal(goal.seconds);
+    if (goal.over) state.textContent += " · 已超标";
+    const stepper = document.createElement("div");
+    stepper.className = "goal-stepper";
+    const minus = goalStep("−", goal.label + "减少 15 分钟", () => changeGoal(day, goal, -900));
+    const value = document.createElement("span");
+    value.className = "goal-value";
+    value.textContent = formatGoal(goal.seconds);
+    const plus = goalStep("+", goal.label + "增加 15 分钟", () => changeGoal(day, goal, 900));
+    minus.disabled = goal.seconds <= 0;
+    plus.disabled = goal.seconds >= 12 * 3600;
+    stepper.append(minus, value, plus);
+    const meter = document.createElement("div");
+    meter.className = "goal-meter";
+    const fill = document.createElement("span");
+    const ratio = goal.seconds > 0 ? Math.min(1, goal.actual_seconds / goal.seconds) : (goal.actual_seconds > 0 ? 1 : 0);
+    fill.style.width = ratio * 100 + "%";
+    fill.style.background = goal.over ? "#e15b55" : goalColor(goal.key);
+    meter.appendChild(fill);
+    card.append(label, state, stepper, meter);
+    return card;
+  }
+
+  function goalStep(text, label, action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.setAttribute("aria-label", label);
+    button.addEventListener("click", action);
+    return button;
+  }
+
+  function goalColor(key) {
+    const match = latestReport && latestReport.categories.find((item) => item.key === key);
+    return match ? tuneColor(match.color) : "#f5efe2";
+  }
+
+  function formatGoal(seconds) {
+    return formatDuration(seconds).replace(/0分$/, "") || "0分钟";
+  }
+
+  async function changeGoal(day, goal, delta) {
+    const next = Math.max(0, Math.min(12 * 3600, goal.seconds + delta));
+    await fetchJson("/api/goals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ day: day, items: [{ key: goal.key, seconds: next }] }),
+    });
+    if (latestReport && day === latestReport.date) {
+      delete viewCache.today;
+      refreshView("today");
+      return;
+    }
+    loadTomorrow();
+  }
+
+  async function loadTomorrow() {
+    if (!latestReport || !latestReport.tomorrow) return;
+    const payload = await fetchJson("/api/goals?day=" + encodeURIComponent(latestReport.tomorrow));
+    const row = document.getElementById("tomorrow-cards");
+    row.replaceChildren();
+    payload.items.forEach((goal) => row.appendChild(goalCard(goal, payload.day)));
+  }
+
+  async function askCoach(event) {
+    event.preventDefault();
+    const reply = document.getElementById("coach-reply");
+    const message = new FormData(event.currentTarget).get("message");
+    try {
+      const result = await fetchJson("/api/coach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: message }),
+      });
+      const notice = result.notice || "教练还没有接上。这里不会根据今天的记录编一段回复。";
+      reply.textContent = notice;
+      document.getElementById("coach-status").textContent = notice;
+    } catch (error) {
+      reply.textContent = "没有送出。";
+    }
+  }
+
+  // 超标提示只在「没超标 → 超标」时出现一次。关掉之后，同一上限当天不再弹。
+  // 把上限调高到不再超标，会清掉这次记录；之后再次超标才会再出现。轮询本身不重复弹。
+  function syncCapToast(data) {
+    const toast = document.getElementById("cap-toast");
+    if (!toast || !data || data.view !== "today" || !data.date) return;
+    const goal = (data.goals || []).find((item) => item.key === "entertainment");
+    const state = readCap(data.date);
+    if (!goal || !goal.over) {
+      state.wasOver = false;
+      state.dismissedCap = null;
+      writeCap(data.date, state);
+      toast.hidden = true;
+      return;
+    }
+    const crossed = !state.wasOver;
+    state.wasOver = true;
+    writeCap(data.date, state);
+    if (crossed && state.dismissedCap !== goal.seconds) toast.hidden = false;
+  }
+
+  function dismissCapToast() {
+    const toast = document.getElementById("cap-toast");
+    const goal = latestReport && (latestReport.goals || []).find((item) => item.key === "entertainment");
+    if (latestReport && latestReport.date && goal) {
+      const state = readCap(latestReport.date);
+      state.wasOver = true;
+      state.dismissedCap = goal.seconds;
+      writeCap(latestReport.date, state);
+    }
+    if (toast) toast.hidden = true;
+  }
+
+  function readCap(date) {
+    try {
+      return JSON.parse(localStorage.getItem("tk-cap:" + date) || "{}");
+    } catch (error) {
+      return {};
+    }
+  }
+
+  function writeCap(date, state) {
+    localStorage.setItem("tk-cap:" + date, JSON.stringify(state));
+  }
+
+  function drawGoalRing() {
+    const group = document.getElementById("goal-ring");
+    if (!group) return;
+    group.replaceChildren();
+    const goals = latestReport && latestReport.view === "today" ? latestReport.goals : null;
+    if (!goals || !goals.length) return;
+    const radius = 54;
+    const gap = 0.22;
+    const slot = (Math.PI * 2 - gap * goals.length) / goals.length;
+    let cursor = -Math.PI / 2;
+    goals.forEach((goal) => {
+      const start = cursor + gap / 2;
+      const end = start + slot;
+      const track = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      track.setAttribute("class", "goal-track");
+      track.setAttribute("d", capsuleArc(60, 60, radius, start, end));
+      group.appendChild(track);
+      const ratio = goal.seconds > 0 ? Math.min(1, goal.actual_seconds / goal.seconds) : (goal.actual_seconds > 0 ? 1 : 0);
+      if (ratio > 0) {
+        const progress = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        progress.setAttribute("class", "goal-progress");
+        progress.setAttribute("d", capsuleArc(60, 60, radius, start, start + (end - start) * Math.max(ratio, 0.04)));
+        progress.style.setProperty("--goal", goal.over ? "#e15b55" : goalColor(goal.key));
+        group.appendChild(progress);
+      }
+      cursor = end + gap / 2;
+    });
   }
 
   function typewrite(el, text) {

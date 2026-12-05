@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 
 from timekanban.categories import CATEGORY_META, CATEGORY_ORDER, resolve_category, resolve_site_category
 from timekanban.db import get_settings, load_overrides
+from timekanban.goals import list_goals, review_payload
 from timekanban.identity import parent_of, product_display_name
 
 WEEKDAY_LABELS = "一二三四五六日"
@@ -34,7 +35,7 @@ def aggregate(conn, view, now):
     demo_data = (
         conn.execute("SELECT 1 FROM sessions WHERE origin = 'demo' LIMIT 1").fetchone() is not None
     )
-    return {
+    payload = {
         "view": view,
         "date_label": f"{moment.month}月{moment.day}日 星期{WEEKDAY_LABELS[moment.weekday()]}",
         "range_label": window["range_label"],
@@ -62,7 +63,18 @@ def aggregate(conn, view, now):
         "entertainment": _entertainment(current, previous),
         "collection": COLLECTION,
         "anonymous_mode": settings["anonymous_mode"],
+        "date": moment.date().isoformat(),
+        "tomorrow": (moment.date() + timedelta(days=1)).isoformat(),
+        "goals": None,
+        "review": None,
     }
+    if view == "today":
+        goals = list_goals(conn, payload["date"], current["categories"])
+        payload["goals"] = goals
+        payload["review"] = review_payload(
+            _collect_facts(rows, overrides, settings, window["cur_start"], window["cur_end"], goals)
+        )
+    return payload
 
 
 def _windows(view, now):
@@ -106,6 +118,81 @@ def _windows(view, now):
         "range_label": range_label,
         "trend_start": trend_start,
         "view": view,
+    }
+
+
+def _collect_facts(rows, overrides, settings, win_start, win_end, goals):
+    """给以后的模型准备的事实。匿名时不放域名。"""
+    anonymous = settings["anonymous_mode"]
+    spans = []
+    sites = {}
+    for row in rows:
+        seconds = _overlap(row, win_start, win_end)
+        if seconds <= 0:
+            continue
+        host = _row_host(row)
+        bundle = parent_of(row["bundle_id"])
+        display = product_display_name(row["bundle_id"], row["app_name"])
+        if host and anonymous and display.casefold() == host.casefold():
+            display = "网站"
+        if host:
+            category = resolve_site_category(overrides.get((host, "site")))
+        else:
+            category = resolve_category(row["app_name"], overrides.get((row["app_name"], "app")))
+        started = datetime.fromisoformat(row["started_at"])
+        spans.append(
+            {
+                "started": started,
+                "identity": bundle or display,
+                "name": display,
+                "category": category,
+                "seconds": seconds,
+            }
+        )
+        if host and not anonymous:
+            sites[host] = sites.get(host, 0) + seconds
+    spans.sort(key=lambda item: item["started"])
+    switches = 0
+    previous = None
+    bursts = {}
+    for span in spans:
+        if previous and span["identity"] != previous:
+            switches += 1
+        previous = span["identity"]
+        if span["category"] != "entertainment":
+            continue
+        if span["started"] < win_start or span["started"] >= win_end:
+            continue
+        hour = span["started"].hour
+        slot = bursts.setdefault(hour, {"opens": 0, "apps": []})
+        slot["opens"] += 1
+        if span["name"] not in slot["apps"]:
+            slot["apps"].append(span["name"])
+    return {
+        "goals": [
+            {
+                "key": item["key"],
+                "kind": item["kind"],
+                "seconds": item["seconds"],
+                "actual_seconds": item["actual_seconds"],
+                "over": item["over"],
+            }
+            for item in goals
+        ],
+        "switches": switches,
+        "bursts": [
+            {
+                "hour": hour,
+                "category": "entertainment",
+                "opens": slot["opens"],
+                "apps": slot["apps"],
+            }
+            for hour, slot in sorted(bursts.items())
+        ],
+        "sites": [
+            {"host": host, "seconds": seconds}
+            for host, seconds in sorted(sites.items(), key=lambda item: (-item[1], item[0]))
+        ],
     }
 
 

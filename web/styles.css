@@ -486,6 +486,103 @@ body.is-ready .shell { animation: valley-ui 1.6s ease forwards; }
 
 .donut { width: 100%; height: 100%; overflow: visible; }
 
+.goal-track,
+.goal-progress {
+  fill: none;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.goal-track { stroke: rgba(245, 239, 226, 0.18); stroke-width: 4; }
+
+.goal-progress { stroke: var(--goal, var(--cream)); stroke-width: 4; }
+
+.goal-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.goal-card.is-over .goal-state,
+.goal-card.is-over .goal-label { color: #e15b55; }
+
+.goal-label { font-size: 15px; }
+
+.goal-state {
+  margin: 8px 0;
+  color: var(--soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.goal-stepper button {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  padding: 0;
+}
+
+.goal-value {
+  min-width: 72px;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-meter {
+  margin-top: 10px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(245, 239, 226, 0.12);
+  overflow: hidden;
+}
+
+.goal-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--goal, var(--cream));
+}
+
+.legend-btn.is-over { color: #e15b55; }
+
+.coach-form {
+  display: flex;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.coach-form input { flex: 1; }
+
+.coach-reply { min-height: 1.4em; color: var(--soft); }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: min(440px, calc(100% - 32px));
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: #1a1412;
+  color: #f5efe2;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  z-index: 20;
+}
+
+.toast[hidden] { display: none; }
+
+.toast p { margin: 0; }
+
+.toast button { border-color: rgba(245, 239, 226, 0.35); color: #f5efe2; }
+
 .donut-track { display: none; }
 
 .donut-piece { pointer-events: none; }
@@ -635,6 +732,15 @@ body.is-ready .shell { animation: valley-ui 1.6s ease forwards; }
 .card + .card, .page-intro { margin-bottom: 8px; }
 
 .card-head { margin-bottom: 12px; }
+
+.ai .card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+
+.ai .card-head .sub { flex: 1 1 100%; }
 
 .card-head .sub, .page-intro p { margin-top: 4px; }
 
@@ -1178,6 +1284,7 @@ body.is-ready .shell { animation: valley-ui 1.6s ease forwards; }
   .range-label { text-align: right; }
   .donut-wrap { margin: 0 auto; }
   .rank .chart-face { grid-template-columns: 96px 1fr auto; }
+  .goal-row { grid-template-columns: 1fr; gap: 16px; }
   .shore { width: calc(100% + 40px); margin-left: -20px; }
   h1 { font-size: 32px; }
 }
@@ -1229,6 +1336,7 @@ body.is-ready .shell { animation: valley-ui 1.6s ease forwards; }
     animation: none !important;
     transition: none !important;
   }
+  .toast { transition: none; }
   .tip { transition: opacity 150ms linear; }
   .rank,
   .trend-seg,

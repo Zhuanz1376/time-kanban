@@ -29,6 +29,13 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS goals (
+  day TEXT NOT NULL,
+  category TEXT NOT NULL,
+  seconds INTEGER NOT NULL,
+  PRIMARY KEY (day, category)
+);
 """
 
 
