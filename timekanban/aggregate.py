@@ -5,7 +5,8 @@ from datetime import datetime, timedelta
 from timekanban.catalog import list_categories
 from timekanban.categories import CATEGORY_META, CATEGORY_ORDER, resolve_category, resolve_site_category
 from timekanban.db import get_settings, load_overrides
-from timekanban.goals import list_goals, review_payload
+from timekanban.ai_review import build_review
+from timekanban.goals import list_goals
 from timekanban.identity import parent_of, product_display_name
 
 WEEKDAY_LABELS = "一二三四五六日"
@@ -73,9 +74,16 @@ def aggregate(conn, view, now):
     if view == "today":
         goals = list_goals(conn, payload["date"], current["categories"])
         payload["goals"] = goals
-        payload["review"] = review_payload(
-            _collect_facts(rows, overrides, settings, window["cur_start"], window["cur_end"], goals, catalog)
-        )
+        facts = _collect_facts(rows, overrides, settings, window["cur_start"], window["cur_end"], goals, catalog)
+        facts["anonymous_mode"] = settings["anonymous_mode"]
+        review = build_review(conn, payload["date"], facts, now=moment)
+        review["facts"] = {
+            "goals": facts.get("goals") or [],
+            "switches": facts.get("switches") or 0,
+            "bursts": facts.get("bursts") or [],
+            "sites": facts.get("sites") or [],
+        }
+        payload["review"] = review
     return payload
 
 

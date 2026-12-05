@@ -1,6 +1,5 @@
 """今日和明日的目标。时长目标存在本机，不在这里编造解读。"""
 
-import os
 import re
 from datetime import datetime
 
@@ -16,13 +15,6 @@ GOAL_SPECS = (
 GOAL_KEYS = {item["key"]: item for item in GOAL_SPECS}
 MAX_SECONDS = 12 * 3600
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-
-
-def model_configured():
-    """只判断有没有留下地址和密钥。这一版即使填了也不发起请求。"""
-    url = os.environ.get("TIMEKANBAN_COACH_MODEL_URL", "").strip()
-    key = os.environ.get("TIMEKANBAN_COACH_API_KEY", "").strip()
-    return bool(url and key)
 
 
 def list_goals(conn, day, actuals=None):
@@ -77,42 +69,6 @@ def save_goals(conn, day, items):
         )
     conn.commit()
     return list_goals(conn, stamp)
-
-
-def review_payload(facts):
-    """付费解读仍锁着。事实可以给以后的模型用，但这里不写成一篇报告。"""
-    return {
-        "status": "locked",
-        "generated": False,
-        "model_configured": model_configured(),
-        "payment_connected": False,
-        "ai_unlocked": False,
-        "text": None,
-        "facts": facts,
-    }
-
-
-def coach_payload(message, facts):
-    text = message if isinstance(message, str) else ""
-    text = text.strip()
-    if not text:
-        raise ValueError("需要一句话")
-    if len(text) > 200 or any(char in text for char in "\r\n"):
-        raise ValueError("这句话太长")
-    if model_configured():
-        notice = "模型地址已填写，但这一版没有发起请求，也不会把今天的记录写成回复。"
-    else:
-        notice = "教练还没有接上。这里不会根据今天的记录编一段回复。"
-    return {
-        "answered": False,
-        "generated": False,
-        "model_configured": model_configured(),
-        "payment_connected": False,
-        "ai_unlocked": False,
-        "text": None,
-        "notice": notice,
-        "facts": facts,
-    }
 
 
 def _saved(conn, day):

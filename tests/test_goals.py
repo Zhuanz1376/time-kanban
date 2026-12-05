@@ -123,10 +123,8 @@ class GoalTests(unittest.TestCase):
         self.assertIsNone(revealed["review"]["text"])
         self.assertFalse(revealed["review"]["generated"])
 
-        os.environ["TIMEKANBAN_COACH_MODEL_URL"] = "http://127.0.0.1:9/unused"
-        os.environ["TIMEKANBAN_COACH_API_KEY"] = "secret-coach-key-xyz"
-        self.addCleanup(os.environ.pop, "TIMEKANBAN_COACH_MODEL_URL", None)
-        self.addCleanup(os.environ.pop, "TIMEKANBAN_COACH_API_KEY", None)
+        os.environ["ZHIPU_API_KEY"] = "secret-coach-key-xyz"
+        self.addCleanup(os.environ.pop, "ZHIPU_API_KEY", None)
         _, configured = self.call("POST", "/api/coach", body={"message": "帮我调整明天的计划"})
         self.assertTrue(configured["model_configured"])
         self.assertFalse(configured["answered"])

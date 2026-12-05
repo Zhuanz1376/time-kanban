@@ -91,6 +91,7 @@
     if (!box.hidden) loadTomorrow();
   });
   document.getElementById("cap-toast-dismiss").addEventListener("click", dismissCapToast);
+  document.getElementById("pay-button").addEventListener("click", startCheckout);
   document.getElementById("app-list").addEventListener("change", onAppCategory);
   document.getElementById("app-list").addEventListener("click", onRestore);
   window.addEventListener("resize", moveThumb);
@@ -701,7 +702,7 @@
     renderRanking(data.ranking, animate);
     renderTrend(data, animate);
     renderGoals(data);
-    renderAI(data.view);
+    renderAI(data);
     syncCapToast(data);
     syncCoachPanel();
     applyChartFocus();
@@ -1054,8 +1055,37 @@
     });
   }
 
-  function renderAI(view) {
-    aiCard.hidden = view !== "today";
+  function renderAI(data) {
+    aiCard.hidden = data.view !== "today";
+    const review = data.review || {};
+    const teaser = document.querySelector(".ai-teaser");
+    const blur = document.querySelector(".ai-blur");
+    const result = document.getElementById("ai-result");
+    const button = document.getElementById("pay-button");
+    const sub = aiCard.querySelector(".sub");
+    if (button) {
+      button.disabled = !(review.checkout_ready && !review.ai_unlocked);
+      button.textContent = review.ai_unlocked ? "今日解读已解锁" : "✨ 解锁今日 AI 深度分析（¥0.99）";
+    }
+    if (review.generated && review.text && result) {
+      if (teaser) teaser.hidden = true;
+      if (blur) blur.hidden = true;
+      result.hidden = false;
+      if (sub) sub.textContent = "根据今天已经记下的时长写成。";
+      if (result.dataset.written !== review.text) {
+        result.dataset.written = review.text;
+        typewrite(result, review.text);
+      }
+      return;
+    }
+    if (teaser) teaser.hidden = false;
+    if (blur) blur.hidden = false;
+    if (result) {
+      result.hidden = true;
+      result.textContent = "";
+      delete result.dataset.written;
+    }
+    if (sub) sub.textContent = "锁定的示例预览，不是根据今天的记录生成的报告。";
   }
 
   function syncCoachPanel() {
@@ -1507,10 +1537,59 @@
   }
 
   async function loadBilling() {
+    try {
+      const billing = await fetchJson("/api/billing");
+      const button = document.getElementById("pay-button");
+      if (button && !latestReport) {
+        button.disabled = !billing.checkout_ready || billing.ai_unlocked;
+      }
+      const status = document.getElementById("pay-status");
+      if (status) status.textContent = billing.ai_unlocked ? "今日已解锁" : "锁定预览";
+      const message = document.getElementById("pay-message");
+      if (message && billing.message) message.textContent = billing.message;
+    } catch (error) {
+      const button = document.getElementById("pay-button");
+      if (button) button.disabled = true;
+    }
+  }
+
+  async function startCheckout() {
     const button = document.getElementById("pay-button");
-    if (button) button.disabled = true;
-    const status = document.getElementById("pay-status");
-    if (status) status.textContent = "锁定预览";
+    if (!button || button.disabled) return;
+    try {
+      const result = await fetchJson("/api/pay/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (!result.form_html) return;
+      sessionStorage.setItem("tk-pay-trade", result.out_trade_no);
+      const page = window.open("", "_blank");
+      if (page) page.document.write(result.form_html);
+      pollPayment(result.out_trade_no);
+    } catch (error) {
+      button.disabled = true;
+    }
+  }
+
+  function pollPayment(outTradeNo) {
+    let tries = 0;
+    const tick = async () => {
+      tries += 1;
+      try {
+        const status = await fetchJson("/api/pay/status?out_trade_no=" + encodeURIComponent(outTradeNo));
+        if (status.paid) {
+          sessionStorage.removeItem("tk-pay-trade");
+          delete viewCache.today;
+          refreshView("today");
+          return;
+        }
+      } catch (error) {
+        return;
+      }
+      if (tries < 8) window.setTimeout(tick, 4000);
+    };
+    window.setTimeout(tick, 4000);
   }
 
   function formatDuration(total) {

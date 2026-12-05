@@ -3,18 +3,11 @@
 from datetime import datetime
 
 from timekanban.aggregate import aggregate
+from timekanban.ai_review import answer_coach
 from timekanban.catalog import create_category, delete_category, list_categories, update_category
 from timekanban.db import delete_override, get_settings, list_targets, save_settings, upsert_override
-from timekanban.goals import coach_payload, list_goals, save_goals
-
-BILLING = {
-    "ai_unlocked": False,
-    "price_cny": "0.99",
-    "payment_connected": False,
-    "free_includes": ["时长", "分类分布", "趋势"],
-    "paid_includes": ["AI 今日解读：一段总结", "一条建议"],
-    "message": "免费可看时长、分布和趋势。¥0.99 计划解锁 AI 今日解读。本版本没有接入支付，不会扣款，也不能在这里标记为已付款。",
-}
+from timekanban.goals import list_goals, save_goals
+from timekanban.pay import billing_view, confirm_by_query, start_checkout
 
 
 def handle(method, path, query, body, conn, now=None):
@@ -54,7 +47,11 @@ def handle(method, path, query, body, conn, now=None):
             payload = _object(body)
             return 200, delete_override(conn, payload.get("target_key"), payload.get("kind"))
         if method == "GET" and path == "/api/billing":
-            return 200, dict(BILLING)
+            return 200, billing_view(conn, moment.date().isoformat())
+        if method == "POST" and path == "/api/pay/checkout":
+            return 200, start_checkout(conn, moment.date().isoformat(), moment)
+        if method == "GET" and path == "/api/pay/status":
+            return 200, confirm_by_query(conn, (query or {}).get("out_trade_no"), now=moment)
         if method == "GET" and path == "/api/goals":
             day = (query or {}).get("day") or moment.date().isoformat()
             return 200, {"day": day, "items": list_goals(conn, day)}
@@ -65,7 +62,13 @@ def handle(method, path, query, body, conn, now=None):
         if method == "POST" and path == "/api/coach":
             payload = _object(body)
             report = aggregate(conn, "today", moment)
-            return 200, coach_payload(payload.get("message"), report["review"]["facts"])
+            facts = report["review"].get("facts") if isinstance(report.get("review"), dict) else None
+            if facts is None:
+                facts = {"goals": [], "switches": 0, "bursts": [], "sites": [], "anonymous_mode": report["anonymous_mode"]}
+            else:
+                facts = dict(facts)
+                facts["anonymous_mode"] = report["anonymous_mode"]
+            return 200, answer_coach(conn, moment.date().isoformat(), payload.get("message"), facts)
         return 404, {"error": "没有这个接口"}
     except ValueError as exc:
         return 400, {"error": str(exc)}

@@ -1,1 +1,2 @@
-# 本切片只使用 Python 3.11+ 标准库，不需要安装第三方包。
+# 看板本身仍是 Python 3.11+。支付使用官方 Python SDK。
+alipay-sdk-python==3.7.868

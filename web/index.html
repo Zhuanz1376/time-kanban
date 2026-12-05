@@ -183,7 +183,8 @@
               <p>节奏落在哪一段、哪一类应用穿插进来、以及一条只做一件事的建议，都还锁在后面。</p>
               <p>这是示例版面，不是已经写好的今日分析。</p>
             </div>
-            <p class="ai-pay-note">目标完成得怎么样，看上面的今日目标。这里还没有接上模型，也不会写成今天的报告。</p>
+            <p class="ai-pay-note">解锁并确认付款之后，才会根据今天的记录生成解读。还没配好时，这里不会编一段报告。</p>
+            <p class="ai-result" id="ai-result" hidden></p>
             <button type="button" class="ai-cta" id="pay-button" disabled>✨ 解锁今日 AI 深度分析（¥0.99）</button>
             <p class="ai-pay-note">支付宝安全支付</p>
           </div>
@@ -304,7 +305,7 @@
             <li>一条建议</li>
           </ul>
           <p class="status" id="pay-status">锁定预览</p>
-          <p class="fine" id="pay-message">解读仍锁着。价格为 ¥0.99，需你本人通过支付宝确认后才会发生扣款，这里不会直接完成支付。</p>
+          <p class="fine" id="pay-message">价格为 ¥0.99。按钮在支付还没配齐时保持停用。付款要等支付宝确认，页面跳转本身不会解锁。</p>
         </article>
       </div>
     </section>

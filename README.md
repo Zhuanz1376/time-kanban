@@ -15,7 +15,7 @@ macOS 记下前台 App 的时长，本机网页看板把它摊开。时长和趋
 ## 这一版没做什么
 
 - 网站只来自浏览器当前标签，不读浏览历史，也不装浏览器扩展。
-- 不调用智谱，也不接支付宝。付费页不能付款，也不能把未付款标成已付款。
+- 智谱和支付宝都只在后端读取密钥。没配齐时按钮保持停用，不会编一段解读，也不会把未付款标成已付款。
 - 不提供公网部署，服务只监听本机回环地址。
 
 采集做不到「自动覆盖一切」。它只看见 macOS 最前面的那个 App，看不见网页地址，看不见后台 App，也看不见睡眠或采集中断的空隙。
@@ -105,7 +105,7 @@ python3 -c "import sqlite3; c=sqlite3.connect('data/timekanban.sqlite'); print(c
 - 今日：标题、日期、「数据来自本机」、总时长、工作 / 学习 / 娱乐 / 其他、App 时长榜、今日相对昨日同期的增减（增加为红，减少为绿）、默认锁定的 AI 今日解读。
 - 本周、本月：同一套时长和分类，加上每日堆叠，以及相对上一同期的变化。没有记录时是空的，不是编出来的趋势。
 - 设置：匿名模式（默认开）、跨设备同意（默认关，勾选也不会上传）、按 App 修改分类。
-- 付费：免费层和 ¥0.99 的 AI 层并排说明。支付按钮是停用的。
+- 付费：免费层和 ¥0.99 的 AI 层并排说明。密钥和公网通知地址没配齐时，支付按钮保持停用。付款结果只认验签通知或服务端查单。
 - 「预览打字机（不是付款）」只在当前这一次打开的页面里播放示例句子，刷新后恢复锁定。那句话会标明不是模型生成。
 
 对比用的是「到当前时刻为止」对上一周期的同一长度，避免刚到周一就和整整上一周比。
@@ -124,8 +124,12 @@ python3 -c "import sqlite3; c=sqlite3.connect('data/timekanban.sqlite'); print(c
 
 | 变量 | 作用 |
 | --- | --- |
-| `ZHIPU_API_KEY` | 留给以后的智谱 GLM。本切片不读取它去发请求。 |
-| `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY` | 留给以后的支付宝。本切片不发起支付。 |
+| `ZHIPU_API_KEY` 或 `TIMEKANBAN_ZHIPU_API_KEY` | 智谱 GLM-4.7-Flash。只在今天的解读已由支付宝确认解锁后才会请求。 |
+| `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY` | 网页支付。私钥是 PKCS#1。留空则不能发起付款。 |
+| `ALIPAY_SELLER_ID` / `ALIPAY_SELLER_EMAIL` | 可选。填了就会在通知里核对卖家。 |
+| `TIMEKANBAN_ALIPAY_ENV` | `sandbox`（默认）或 `live`。 |
+| `ALIPAY_GATEWAY` | 可选，覆盖网关地址。 |
+| `TIMEKANBAN_PUBLIC_BASE_URL` | 公网 `https://` 地址。通知走 `/api/pay/notify`，回跳走 `/pay/return`。不填则按钮保持停用。请只把这两条路径转到本机，不要把整站时长库公开到公网。 |
 | `TIMEKANBAN_DB` | SQLite 路径。默认 `data/timekanban.sqlite`。 |
 | `TIMEKANBAN_HOST` | 只接受 `127.0.0.1`、`localhost`、`::1`。 |
 | `TIMEKANBAN_PORT` | 默认 `8765`。 |

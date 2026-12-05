@@ -44,6 +44,40 @@ CREATE TABLE IF NOT EXISTS categories (
   color TEXT NOT NULL,
   position INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS orders (
+  out_trade_no TEXT PRIMARY KEY,
+  day TEXT NOT NULL,
+  total_amount TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  status TEXT NOT NULL,
+  trade_no TEXT NOT NULL DEFAULT '',
+  trade_status TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  paid_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS pay_notifies (
+  notify_id TEXT PRIMARY KEY,
+  out_trade_no TEXT NOT NULL,
+  trade_no TEXT NOT NULL DEFAULT '',
+  trade_status TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+  day TEXT PRIMARY KEY,
+  body TEXT NOT NULL,
+  anonymous_mode INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS refunds (
+  out_request_no TEXT PRIMARY KEY,
+  out_trade_no TEXT NOT NULL,
+  refund_amount TEXT NOT NULL,
+  status TEXT NOT NULL
+);
 """
 
 

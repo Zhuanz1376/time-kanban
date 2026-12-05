@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 from timekanban.api import handle
 from timekanban.db import connect, default_db_path
 from timekanban.envfile import load_dotenv
+from timekanban.pay import handle_notify, return_page
 
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
@@ -39,6 +40,12 @@ def make_handler(conn, now_fn=None, web_root=None):
 
         def _dispatch(self, method):
             parsed = urlparse(self.path)
+            if parsed.path == "/api/pay/notify" and method == "POST":
+                self._notify(parsed)
+                return
+            if parsed.path == "/pay/return" and method == "GET":
+                self._return(parsed)
+                return
             if parsed.path.startswith("/api/"):
                 self._api(method, parsed)
                 return
@@ -48,19 +55,9 @@ def make_handler(conn, now_fn=None, web_root=None):
             self._static(parsed.path)
 
         def _api(self, method, parsed):
-            raw_length = self.headers.get("Content-Length") or "0"
-            try:
-                length = int(raw_length)
-            except ValueError:
-                self._json(400, {"error": "请求长度不合法"})
+            raw = self._read_body()
+            if raw is None:
                 return
-            if length < 0:
-                self._json(400, {"error": "请求长度不合法"})
-                return
-            if length > 1_000_000:
-                self._json(413, {"error": "请求过大"})
-                return
-            raw = self.rfile.read(length) if length else b""
             body = None
             if raw:
                 try:
@@ -71,6 +68,41 @@ def make_handler(conn, now_fn=None, web_root=None):
             query = {key: values[-1] for key, values in parse_qs(parsed.query).items()}
             status, payload = handle(method, parsed.path, query, body, conn, now=clock())
             self._json(status, payload)
+
+        def _notify(self, parsed):
+            raw = self._read_body()
+            if raw is None:
+                return
+            params = {key: values[-1] for key, values in parse_qs(raw.decode("utf-8", errors="replace")).items()}
+            text = handle_notify(conn, params, now=clock())
+            body = text.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _return(self, parsed):
+            query = {key: values[-1] for key, values in parse_qs(parsed.query).items()}
+            page = return_page(conn, query.get("out_trade_no"), now=clock()).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(page)
+
+        def _read_body(self):
+            raw_length = self.headers.get("Content-Length") or "0"
+            try:
+                length = int(raw_length)
+            except ValueError:
+                self._json(400, {"error": "请求长度不合法"})
+                return None
+            if length < 0 or length > 1_000_000:
+                self._json(400 if length < 0 else 413, {"error": "请求长度不合法" if length < 0 else "请求过大"})
+                return None
+            return self.rfile.read(length) if length else b""
 
         def _json(self, status, payload):
             data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
