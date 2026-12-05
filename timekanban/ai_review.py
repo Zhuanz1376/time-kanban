@@ -3,6 +3,7 @@
 import json
 import os
 from datetime import datetime
+from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -10,6 +11,7 @@ from timekanban.pay import checkout_ready, day_unlocked
 
 MODEL = "glm-4.7-flash"
 ENDPOINT = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
+KNOWLEDGE_PATH = Path(__file__).resolve().parent / "knowledge" / "coach.md"
 
 
 def zhipu_key():
@@ -67,6 +69,10 @@ def answer_coach(conn, day, message, facts, complete=None):
     return _coach(True, True, True, True, reply, reply)
 
 
+def knowledge_text():
+    return KNOWLEDGE_PATH.read_text(encoding="utf-8").strip()
+
+
 def model_messages(facts):
     return _messages(facts)
 
@@ -77,15 +83,12 @@ def _messages(facts):
         "switches": facts.get("switches") or 0,
         "bursts": facts.get("bursts") or [],
         "sites": facts.get("sites") or [],
+        "demo_data": bool(facts.get("demo_data")),
     }
     return [
         {
             "role": "system",
-            "content": (
-                "你是时间看板的解读。只根据用户给出的事实写两三句中文："
-                "目标是多少、实际完成多少、哪一段时间切换或打开得最多，再给一条明天能做到的建议。"
-                "事实里没有的应用、网站和数字不要编。不要说已经付款或已经分析完成之外的过程。"
-            ),
+            "content": knowledge_text() + "\n\n下面这份 JSON 是今天已经记下的事实。只使用里面的数字和名字。",
         },
         {"role": "user", "content": json.dumps(public, ensure_ascii=False)},
     ]

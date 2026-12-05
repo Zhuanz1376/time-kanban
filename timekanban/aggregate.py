@@ -76,12 +76,14 @@ def aggregate(conn, view, now):
         payload["goals"] = goals
         facts = _collect_facts(rows, overrides, settings, window["cur_start"], window["cur_end"], goals, catalog)
         facts["anonymous_mode"] = settings["anonymous_mode"]
+        facts["demo_data"] = demo_data
         review = build_review(conn, payload["date"], facts, now=moment)
         review["facts"] = {
             "goals": facts.get("goals") or [],
             "switches": facts.get("switches") or 0,
             "bursts": facts.get("bursts") or [],
             "sites": facts.get("sites") or [],
+            "demo_data": bool(facts.get("demo_data")),
         }
         payload["review"] = review
     return payload

@@ -46,7 +46,6 @@
   let focusCategory = null;
   let isolatedCategory = null;
   let latestReport = null;
-  let coachOpen = false;
   let rankingRestOpen = false;
   const openRankApps = new Set();
   const RANK_LIMIT = 10;
@@ -80,13 +79,8 @@
   document.getElementById("override-form").addEventListener("submit", saveOverride);
   document.getElementById("category-form").addEventListener("submit", saveNewCategory);
   document.getElementById("category-list").addEventListener("click", onCategoryClick);
-  document.getElementById("coach-open").addEventListener("click", () => {
-    coachOpen = !coachOpen;
-    syncCoachPanel();
-  });
-  document.getElementById("coach-form").addEventListener("submit", askCoach);
   document.getElementById("plan-tomorrow").addEventListener("click", () => {
-    const box = document.getElementById("tomorrow-goals");
+    const box = document.getElementById("plan-panel");
     box.hidden = !box.hidden;
     if (!box.hidden) loadTomorrow();
   });
@@ -704,7 +698,7 @@
     renderGoals(data);
     renderAI(data);
     syncCapToast(data);
-    syncCoachPanel();
+    syncPlanPanel();
     applyChartFocus();
     playFlip(board, first);
     if (pendingFlipRect) {
@@ -1088,9 +1082,9 @@
     if (sub) sub.textContent = "锁定的示例预览，不是根据今天的记录生成的报告。";
   }
 
-  function syncCoachPanel() {
-    const panel = document.getElementById("coach-panel");
-    if (panel) panel.hidden = !(coachOpen && currentView === "today");
+  function syncPlanPanel() {
+    const panel = document.getElementById("plan-panel");
+    if (panel && currentView !== "today") panel.hidden = true;
   }
 
   function renderGoals(data) {
@@ -1181,24 +1175,6 @@
     const row = document.getElementById("tomorrow-cards");
     row.replaceChildren();
     payload.items.forEach((goal) => row.appendChild(goalCard(goal, payload.day)));
-  }
-
-  async function askCoach(event) {
-    event.preventDefault();
-    const reply = document.getElementById("coach-reply");
-    const message = new FormData(event.currentTarget).get("message");
-    try {
-      const result = await fetchJson("/api/coach", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: message }),
-      });
-      const notice = result.notice || "教练还没有接上。这里不会根据今天的记录编一段回复。";
-      reply.textContent = notice;
-      document.getElementById("coach-status").textContent = notice;
-    } catch (error) {
-      reply.textContent = "没有送出。";
-    }
   }
 
   // 超标提示只在「没超标 → 超标」时出现一次。关掉之后，同一上限当天不再弹。

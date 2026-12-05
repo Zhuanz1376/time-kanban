@@ -175,7 +175,6 @@
           <div class="card-head">
             <h2>AI 今日解读</h2>
             <p class="sub">锁定的示例预览，不是根据今天的记录生成的报告。</p>
-            <button type="button" class="text-button" id="coach-open">跟 AI 教练聊聊</button>
           </div>
           <div class="ai-report" id="ai-locked">
             <p class="ai-teaser">若能留出一段不被打断的时间，要紧的事会更容易做完。<span class="ai-more">（解锁查看完整报告）</span></p>
@@ -187,24 +186,14 @@
             <p class="ai-result" id="ai-result" hidden></p>
             <button type="button" class="ai-cta" id="pay-button" disabled>✨ 解锁今日 AI 深度分析（¥0.99）</button>
             <p class="ai-pay-note">支付宝安全支付</p>
+            <p class="ai-pay-note">想说话，在 Mac 上运行桌面宠物。看板上不再放输入框。</p>
+            <button type="button" class="text-button" id="plan-tomorrow">调整明天的计划</button>
           </div>
         </section>
 
-        <section class="card coach" id="coach-panel" hidden>
-          <div class="card-head">
-            <h2>教练</h2>
-            <p class="sub" id="coach-status">教练还没有接上。这里不会根据今天的记录编一段回复。</p>
-          </div>
-          <form class="coach-form" id="coach-form">
-            <input name="message" maxlength="200" placeholder="例如：我今天效率为什么这么低？" aria-label="想问教练的话">
-            <button type="submit">发送</button>
-          </form>
-          <p class="coach-reply" id="coach-reply"></p>
-          <button type="button" class="text-button" id="plan-tomorrow">帮我调整明天的计划</button>
-          <div id="tomorrow-goals" hidden>
-            <p class="sub">明天的目标保存在这台电脑。这是你自己改的，不是教练写的计划。</p>
-            <div class="goal-row" id="tomorrow-cards"></div>
-          </div>
+        <section class="card" id="plan-panel" hidden>
+          <p class="sub">明天的目标保存在这台电脑。这是你自己改的。</p>
+          <div class="goal-row" id="tomorrow-cards"></div>
         </section>
 
         <p class="collection" id="collection-note">隐私与安全：仅统计当前活跃窗口，不截屏、不记录后台，数据加密保存在本机。对电量的影响很轻。</p>
