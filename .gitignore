@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.DS_Store
+/.alipay-sandbox.json
+/.alipay-sandbox.*

@@ -1,0 +1,2 @@
+# 看板本身仍是 Python 3.11+。支付使用官方 Python SDK。
+alipay-sdk-python==3.7.868
