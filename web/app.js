@@ -8,6 +8,7 @@
     ["entertainment", "娱乐"],
     ["other", "其他"],
   ];
+  let categoryCatalog = CATEGORIES.map(([key, label]) => ({ key: key, label: label, deletable: false }));
 
   const HOLD_MS = 420;
   const DISPLAY_COLOR = {
@@ -77,6 +78,8 @@
   document.getElementById("anonymous").addEventListener("change", saveSettings);
   document.getElementById("consent").addEventListener("change", saveSettings);
   document.getElementById("override-form").addEventListener("submit", saveOverride);
+  document.getElementById("category-form").addEventListener("submit", saveNewCategory);
+  document.getElementById("category-list").addEventListener("click", onCategoryClick);
   document.getElementById("coach-open").addEventListener("click", () => {
     coachOpen = !coachOpen;
     syncCoachPanel();
@@ -755,7 +758,6 @@
   }
 
   function drawDonut(categories, animate) {
-    drawGoalRing();
     const group = document.getElementById("donut-segs");
     group.replaceChildren();
     const total = categories.reduce((sum, category) => sum + category.seconds, 0);
@@ -1119,7 +1121,13 @@
   }
 
   function formatGoal(seconds) {
-    return formatDuration(seconds).replace(/0分$/, "") || "0分钟";
+    const whole = Math.max(0, Math.round(seconds));
+    const hours = Math.floor(whole / 3600);
+    const minutes = Math.floor((whole % 3600) / 60);
+    if (hours > 0 && minutes > 0) return hours + "小时" + minutes + "分";
+    if (hours > 0) return hours + "小时";
+    if (minutes > 0) return minutes + "分钟";
+    return whole + "秒";
   }
 
   async function changeGoal(day, goal, delta) {
@@ -1207,35 +1215,6 @@
     localStorage.setItem("tk-cap:" + date, JSON.stringify(state));
   }
 
-  function drawGoalRing() {
-    const group = document.getElementById("goal-ring");
-    if (!group) return;
-    group.replaceChildren();
-    const goals = latestReport && latestReport.view === "today" ? latestReport.goals : null;
-    if (!goals || !goals.length) return;
-    const radius = 54;
-    const gap = 0.22;
-    const slot = (Math.PI * 2 - gap * goals.length) / goals.length;
-    let cursor = -Math.PI / 2;
-    goals.forEach((goal) => {
-      const start = cursor + gap / 2;
-      const end = start + slot;
-      const track = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      track.setAttribute("class", "goal-track");
-      track.setAttribute("d", capsuleArc(60, 60, radius, start, end));
-      group.appendChild(track);
-      const ratio = goal.seconds > 0 ? Math.min(1, goal.actual_seconds / goal.seconds) : (goal.actual_seconds > 0 ? 1 : 0);
-      if (ratio > 0) {
-        const progress = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        progress.setAttribute("class", "goal-progress");
-        progress.setAttribute("d", capsuleArc(60, 60, radius, start, start + (end - start) * Math.max(ratio, 0.04)));
-        progress.style.setProperty("--goal", goal.over ? "#e15b55" : goalColor(goal.key));
-        group.appendChild(progress);
-      }
-      cursor = end + gap / 2;
-    });
-  }
-
   function typewrite(el, text) {
     window.clearTimeout(typeTimer);
     if (reducedMotion) {
@@ -1286,6 +1265,10 @@
       document.getElementById("anonymous").checked = settings.anonymous_mode;
       document.getElementById("consent").checked = settings.cross_device_consent;
       noteForConsent(settings);
+      const categories = await fetchJson("/api/categories");
+      categoryCatalog = categories.categories || categoryCatalog;
+      renderCategories();
+      fillCategoryChoices();
       const payload = await fetchJson("/api/apps");
       renderApps(payload.apps);
     } catch (error) {
@@ -1300,6 +1283,119 @@
     } else {
       note.textContent = "数据留在这台电脑。跨设备汇总默认关闭。";
     }
+  }
+
+  function assignableCategories() {
+    return categoryCatalog.filter((item) => item.key !== "unknown");
+  }
+
+  function fillCategoryChoices(select, selected) {
+    const target = select || document.querySelector("#override-form select[name='category']");
+    if (!target) return;
+    const current = selected || target.value;
+    target.replaceChildren();
+    assignableCategories().forEach((item) => {
+      const option = document.createElement("option");
+      option.value = item.key;
+      option.textContent = item.label;
+      option.selected = item.key === current;
+      target.appendChild(option);
+    });
+  }
+
+  function renderCategories() {
+    const list = document.getElementById("category-list");
+    if (!list) return;
+    list.replaceChildren();
+    categoryCatalog.forEach((item) => {
+      const row = document.createElement("li");
+      row.className = "category-row";
+      const color = document.createElement("input");
+      color.type = "color";
+      color.value = /^#[0-9a-fA-F]{6}$/.test(item.color || "") ? item.color : "#7c7590";
+      color.setAttribute("aria-label", item.label + "的颜色");
+      const name = document.createElement("input");
+      name.type = "text";
+      name.value = item.label;
+      name.maxLength = 20;
+      name.setAttribute("aria-label", item.label + "的名称");
+      const save = document.createElement("button");
+      save.type = "button";
+      save.className = "text-button";
+      save.dataset.saveCategory = item.key;
+      save.textContent = "保存";
+      row.append(color, name, save);
+      if (item.deletable) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "text-button";
+        remove.dataset.deleteCategory = item.key;
+        remove.textContent = "删除";
+        row.appendChild(remove);
+      } else {
+        const fixed = document.createElement("span");
+        fixed.className = "category-fixed";
+        fixed.textContent = "固定";
+        row.appendChild(fixed);
+      }
+      list.appendChild(row);
+    });
+  }
+
+  async function saveNewCategory(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    try {
+      await fetchJson("/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label: data.get("label"), color: data.get("color") }),
+      });
+      event.currentTarget.reset();
+      if (event.currentTarget.elements.color) event.currentTarget.elements.color.value = "#9eb6ff";
+      dropBoardCache();
+      loadSettings();
+    } catch (error) {
+      document.getElementById("settings-note").textContent = "分类没有加上。";
+    }
+  }
+
+  async function onCategoryClick(event) {
+    const row = event.target.closest(".category-row");
+    if (!row) return;
+    const save = event.target.closest("[data-save-category]");
+    const remove = event.target.closest("[data-delete-category]");
+    try {
+      if (save) {
+        await fetchJson("/api/categories", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            key: save.dataset.saveCategory,
+            label: row.querySelector("input[type='text']").value,
+            color: row.querySelector("input[type='color']").value,
+          }),
+        });
+      } else if (remove) {
+        await fetchJson("/api/categories", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: remove.dataset.deleteCategory }),
+        });
+      } else {
+        return;
+      }
+      dropBoardCache();
+      loadSettings();
+    } catch (error) {
+      document.getElementById("settings-note").textContent = "分类没有保存。";
+    }
+  }
+
+  function dropBoardCache() {
+    Object.keys(viewCache).forEach((key) => delete viewCache[key]);
+    Object.keys(viewLoads).forEach((key) => delete viewLoads[key]);
+    boardReady = false;
   }
 
   function renderApps(apps) {
@@ -1322,13 +1418,7 @@
       const select = document.createElement("select");
       select.dataset.target = app.target_key;
       select.dataset.kind = app.kind;
-      CATEGORIES.forEach(([key, label]) => {
-        const option = document.createElement("option");
-        option.value = key;
-        option.textContent = label;
-        option.selected = key === app.category;
-        select.appendChild(option);
-      });
+      fillCategoryChoices(select, app.category);
       item.append(name, kind, select);
       if (app.source === "override") {
         const restore = document.createElement("button");

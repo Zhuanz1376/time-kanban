@@ -36,6 +36,14 @@ class ChartUiTests(unittest.TestCase):
             self.assertIn(name, self.css)
         self.assertIn("aria-hidden=\"true\"", self.html)
 
+    def test_today_ring_matches_the_other_views(self):
+        self.assertNotIn('id="goal-ring"', self.html)
+        self.assertNotIn("drawGoalRing", self.js)
+        self.assertNotIn("goal-progress", self.js)
+        self.assertNotIn("goal-track", self.css)
+        self.assertIn("今日目标", self.html)
+        self.assertIn("goal-meter", self.css)
+
     def test_pay_button_stays_disabled(self):
         self.assertIn('id="pay-button" disabled', self.html)
         self.assertNotIn("pay-capsule", self.html)

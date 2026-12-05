@@ -2,7 +2,8 @@ import os
 import sqlite3
 from pathlib import Path
 
-from timekanban.categories import CATEGORY_META, default_category
+from timekanban.catalog import known_keys
+from timekanban.categories import default_category
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
@@ -35,6 +36,13 @@ CREATE TABLE IF NOT EXISTS goals (
   category TEXT NOT NULL,
   seconds INTEGER NOT NULL,
   PRIMARY KEY (day, category)
+);
+
+CREATE TABLE IF NOT EXISTS categories (
+  key TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  color TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0
 );
 """
 
@@ -128,19 +136,19 @@ def list_targets(conn):
     return [describe_target(conn, name, kind) for name, kind in seen]
 
 
-def _clean_target(target_key, kind, category):
+def _clean_target(conn, target_key, kind, category):
     name = (target_key or "").strip()
     if kind not in {"app", "site"}:
         raise ValueError("kind 只能是 app 或 site")
-    if category not in CATEGORY_META:
-        raise ValueError("分类只能是工作、学习、娱乐、其他")
+    if category not in known_keys(conn):
+        raise ValueError("没有这个分类")
     if not name or len(name) > 200 or any(char in name for char in "\r\n"):
         raise ValueError("名称无效")
     return name
 
 
 def upsert_override(conn, target_key, kind, category):
-    name = _clean_target(target_key, kind, category)
+    name = _clean_target(conn, target_key, kind, category)
     conn.execute(
         """
         INSERT INTO overrides (target_key, kind, category) VALUES (?, ?, ?)

@@ -486,17 +486,6 @@ body.is-ready .shell { animation: valley-ui 1.6s ease forwards; }
 
 .donut { width: 100%; height: 100%; overflow: visible; }
 
-.goal-track,
-.goal-progress {
-  fill: none;
-  stroke-linecap: round;
-  pointer-events: none;
-}
-
-.goal-track { stroke: rgba(245, 239, 226, 0.18); stroke-width: 4; }
-
-.goal-progress { stroke: var(--goal, var(--cream)); stroke-width: 4; }
-
 .goal-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -965,6 +954,22 @@ body.is-ready .shell { animation: valley-ui 1.6s ease forwards; }
 
 .switch-row small { margin-top: 4px; }
 
+.category-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
+
+.category-row { display: flex; align-items: center; gap: 8px; }
+
+.category-row input[type="text"] { flex: 1; }
+
+.category-row input[type="color"] {
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.category-fixed { color: var(--soft); font-size: 13px; min-width: 32px; }
+
 .app-list li {
   display: flex;
   flex-wrap: wrap;
@@ -978,7 +983,7 @@ body.is-ready .shell { animation: valley-ui 1.6s ease forwards; }
 
 .app-kind { color: var(--soft); font-size: 13px; }
 
-.app-list select, .override-form select, .override-form input {
+.app-list select, .override-form select, .override-form input:not([type="color"]), .category-row input[type="text"] {
   height: 36px;
   background: var(--paper);
   border: 1px solid var(--ink);
@@ -995,7 +1000,15 @@ body.is-ready .shell { animation: valley-ui 1.6s ease forwards; }
   margin-top: 16px;
 }
 
-.override-form input { flex: 1 1 240px; }
+.override-form input:not([type="color"]) { flex: 1 1 240px; }
+
+.override-form input[type="color"] {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
 
 .plans { margin-bottom: 8px; }
 

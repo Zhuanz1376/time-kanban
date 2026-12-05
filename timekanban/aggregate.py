@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 
+from timekanban.catalog import list_categories
 from timekanban.categories import CATEGORY_META, CATEGORY_ORDER, resolve_category, resolve_site_category
 from timekanban.db import get_settings, load_overrides
 from timekanban.goals import list_goals, review_payload
@@ -27,10 +28,11 @@ def aggregate(conn, view, now):
     window = _windows(view, moment)
     settings = get_settings(conn)
     overrides = load_overrides(conn)
+    catalog = list_categories(conn)
     rows = list(conn.execute("SELECT * FROM sessions"))
 
-    current = _accumulate(rows, overrides, settings, window["cur_start"], window["cur_end"])
-    previous = _accumulate(rows, overrides, settings, window["prev_start"], window["prev_end"])
+    current = _accumulate(rows, overrides, settings, window["cur_start"], window["cur_end"], catalog)
+    previous = _accumulate(rows, overrides, settings, window["prev_start"], window["prev_end"], catalog)
     ranking = sorted(current["ranking"].values(), key=lambda item: (-item["seconds"], item["display_name"]))
     demo_data = (
         conn.execute("SELECT 1 FROM sessions WHERE origin = 'demo' LIMIT 1").fetchone() is not None
@@ -45,11 +47,11 @@ def aggregate(conn, view, now):
         "categories": [
             {
                 "key": key,
-                "label": CATEGORY_META[key]["label"],
-                "color": CATEGORY_META[key]["color"],
+                "label": _meta(catalog, key)["label"],
+                "color": _meta(catalog, key)["color"],
                 "seconds": current["categories"].get(key, 0),
             }
-            for key in _visible_categories(current["categories"])
+            for key in _visible_categories(current["categories"], catalog)
         ],
         "ranking": ranking,
         "comparison": {
@@ -59,7 +61,7 @@ def aggregate(conn, view, now):
             "previous_seconds": previous["total"],
             "delta_seconds": current["total"] - previous["total"],
         },
-        "trend": _trend(rows, overrides, settings, window, moment),
+        "trend": _trend(rows, overrides, settings, window, moment, catalog),
         "entertainment": _entertainment(current, previous),
         "collection": COLLECTION,
         "anonymous_mode": settings["anonymous_mode"],
@@ -72,7 +74,7 @@ def aggregate(conn, view, now):
         goals = list_goals(conn, payload["date"], current["categories"])
         payload["goals"] = goals
         payload["review"] = review_payload(
-            _collect_facts(rows, overrides, settings, window["cur_start"], window["cur_end"], goals)
+            _collect_facts(rows, overrides, settings, window["cur_start"], window["cur_end"], goals, catalog)
         )
     return payload
 
@@ -121,9 +123,21 @@ def _windows(view, now):
     }
 
 
-def _collect_facts(rows, overrides, settings, win_start, win_end, goals):
+def _meta(catalog, key):
+    for item in catalog:
+        if item["key"] == key:
+            return item
+    return {"label": CATEGORY_META.get(key, {}).get("label", key), "color": "#7c7590"}
+
+
+def _known(catalog):
+    return {item["key"] for item in catalog}
+
+
+def _collect_facts(rows, overrides, settings, win_start, win_end, goals, catalog):
     """给以后的模型准备的事实。匿名时不放域名。"""
     anonymous = settings["anonymous_mode"]
+    known = _known(catalog)
     spans = []
     sites = {}
     for row in rows:
@@ -136,9 +150,9 @@ def _collect_facts(rows, overrides, settings, win_start, win_end, goals):
         if host and anonymous and display.casefold() == host.casefold():
             display = "网站"
         if host:
-            category = resolve_site_category(overrides.get((host, "site")))
+            category = resolve_site_category(overrides.get((host, "site")), known)
         else:
-            category = resolve_category(row["app_name"], overrides.get((row["app_name"], "app")))
+            category = resolve_category(row["app_name"], overrides.get((row["app_name"], "app")), known)
         started = datetime.fromisoformat(row["started_at"])
         spans.append(
             {
@@ -196,8 +210,11 @@ def _collect_facts(rows, overrides, settings, win_start, win_end, goals):
     }
 
 
-def _visible_categories(totals):
-    keys = list(CATEGORY_ORDER)
+def _visible_categories(totals, catalog):
+    keys = [item["key"] for item in catalog if item["key"] in CATEGORY_ORDER]
+    for item in catalog:
+        if item["deletable"] and totals.get(item["key"], 0) > 0:
+            keys.append(item["key"])
     if totals.get("unknown", 0) > 0:
         keys.append("unknown")
     return keys
@@ -211,8 +228,10 @@ def _row_host(row):
     return ""
 
 
-def _accumulate(rows, overrides, settings, win_start, win_end):
-    categories = {key: 0 for key in list(CATEGORY_ORDER) + ["unknown"]}
+def _accumulate(rows, overrides, settings, win_start, win_end, catalog):
+    known = _known(catalog)
+    meta = {item["key"]: item for item in catalog}
+    categories = {key: 0 for key in known}
     ranking = {}
     total = 0
     for row in rows:
@@ -225,9 +244,11 @@ def _accumulate(rows, overrides, settings, win_start, win_end):
         rank_key = ("bundle", bundle) if bundle else ("name", display_name)
         host = _row_host(row)
         if host:
-            category = resolve_site_category(overrides.get((host, "site")))
+            category = resolve_site_category(overrides.get((host, "site")), known)
         else:
-            category = resolve_category(row["app_name"], overrides.get((row["app_name"], "app")))
+            category = resolve_category(row["app_name"], overrides.get((row["app_name"], "app")), known)
+        if category not in categories:
+            category = "other"
         categories[category] += seconds
         slot = ranking.get(rank_key)
         if slot is None:
@@ -236,7 +257,7 @@ def _accumulate(rows, overrides, settings, win_start, win_end):
                 "bundle_id": bundle,
                 "kind": "app",
                 "category": category,
-                "color": CATEGORY_META[category]["color"],
+                "color": meta[category]["color"],
                 "seconds": 0,
                 "sites": {},
                 "_by_category": {},
@@ -252,7 +273,7 @@ def _accumulate(rows, overrides, settings, win_start, win_end):
                     "host": host,
                     "kind": "site",
                     "category": category,
-                    "color": CATEGORY_META[category]["color"],
+                    "color": meta[category]["color"],
                     "seconds": seconds,
                 }
             else:
@@ -260,13 +281,13 @@ def _accumulate(rows, overrides, settings, win_start, win_end):
     for slot in ranking.values():
         dominant = max(slot["_by_category"], key=lambda key: (slot["_by_category"][key], key))
         slot["category"] = dominant
-        slot["color"] = CATEGORY_META[dominant]["color"]
+        slot["color"] = meta[dominant]["color"]
         slot["sites"] = sorted(slot["sites"].values(), key=lambda item: (-item["seconds"], item["display_name"]))
         del slot["_by_category"]
     return {"total": total, "categories": categories, "ranking": ranking}
 
 
-def _trend(rows, overrides, settings, window, now):
+def _trend(rows, overrides, settings, window, now, catalog):
     points = []
     day = window["trend_start"]
     today = now.date()
@@ -274,7 +295,7 @@ def _trend(rows, overrides, settings, window, now):
     while day <= today:
         start = _day_start(day, tz)
         end = now if day == today else start + timedelta(days=1)
-        piled = _accumulate(rows, overrides, settings, start, end)
+        piled = _accumulate(rows, overrides, settings, start, end, catalog)
         if window["view"] == "week":
             label = WEEKDAY_LABELS[day.weekday()]
         else:

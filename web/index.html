@@ -125,7 +125,6 @@
           <section class="card summary" data-flip="summary">
             <div class="donut-wrap">
               <svg class="donut" viewBox="0 0 120 120">
-                <g id="goal-ring"></g>
                 <g id="donut-segs"></g>
               </svg>
               <div class="donut-center">
@@ -238,6 +237,19 @@
           </span>
         </label>
         <p class="saved" id="settings-note">这些选择保存在本机。</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>分类</h2>
+          <p class="sub">工作、学习、娱乐、其他和未知是固定的，可以改名字和颜色，不能删除。其余分类可以添加或删除。删掉之后，原来归在里面的会回到「其他」。</p>
+        </div>
+        <ul class="category-list" id="category-list"></ul>
+        <form class="override-form" id="category-form">
+          <input name="label" required maxlength="20" placeholder="新分类名称" aria-label="新分类名称">
+          <input name="color" type="color" value="#9eb6ff" aria-label="新分类颜色">
+          <button type="submit">添加分类</button>
+        </form>
       </section>
 
       <section class="card">

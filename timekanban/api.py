@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from timekanban.aggregate import aggregate
+from timekanban.catalog import create_category, delete_category, list_categories, update_category
 from timekanban.db import delete_override, get_settings, list_targets, save_settings, upsert_override
 from timekanban.goals import coach_payload, list_goals, save_goals
 
@@ -31,6 +32,16 @@ def handle(method, path, query, body, conn, now=None):
             return 200, _update_settings(conn, body)
         if method == "GET" and path == "/api/apps":
             return 200, {"apps": list_targets(conn)}
+        if method == "GET" and path == "/api/categories":
+            return 200, {"categories": list_categories(conn)}
+        if method == "POST" and path == "/api/categories":
+            payload = _object(body)
+            if payload.get("key"):
+                return 200, update_category(conn, payload.get("key"), payload.get("label"), payload.get("color"))
+            return 200, create_category(conn, payload.get("label"), payload.get("color"))
+        if method == "DELETE" and path == "/api/categories":
+            payload = _object(body)
+            return 200, delete_category(conn, payload.get("key"))
         if method == "POST" and path == "/api/overrides":
             payload = _object(body)
             return 200, upsert_override(

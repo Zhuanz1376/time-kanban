@@ -4,6 +4,7 @@ import os
 import re
 from datetime import datetime
 
+from timekanban.catalog import list_categories
 from timekanban.categories import CATEGORY_META
 
 # 工作、学习是要完成的目标；娱乐是上限。正好到达上限不算超标。
@@ -27,6 +28,7 @@ def model_configured():
 def list_goals(conn, day, actuals=None):
     actuals = actuals or {}
     saved = _saved(conn, day)
+    labels = {item["key"]: item["label"] for item in list_categories(conn)}
     items = []
     for spec in GOAL_SPECS:
         seconds = saved.get(spec["key"], spec["default_seconds"])
@@ -36,7 +38,7 @@ def list_goals(conn, day, actuals=None):
         items.append(
             {
                 "key": spec["key"],
-                "label": CATEGORY_META[spec["key"]]["label"],
+                "label": labels.get(spec["key"], CATEGORY_META[spec["key"]]["label"]),
                 "kind": spec["kind"],
                 "seconds": seconds,
                 "actual_seconds": actual,

@@ -105,14 +105,16 @@ def default_category(app_name):
     return "other"
 
 
-def resolve_category(app_name, override):
-    if override in CATEGORY_META:
+def resolve_category(app_name, override, known=None):
+    allowed = CATEGORY_META if known is None else known
+    if override in allowed:
         return override
     return default_category(app_name)
 
 
-def resolve_site_category(override):
+def resolve_site_category(override, known=None):
     """站点先保持未知。只有已经保存的人工或模型分类才覆盖，不在这里猜测。"""
-    if override in CATEGORY_META and override != "unknown":
+    allowed = CATEGORY_META if known is None else known
+    if override in allowed and override != "unknown":
         return override
     return "unknown"
