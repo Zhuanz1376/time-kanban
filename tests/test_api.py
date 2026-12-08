@@ -142,7 +142,9 @@ class ApiTests(unittest.TestCase):
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/") as response:
             html = response.read().decode("utf-8")
             self.assertEqual(response.status, 200)
-            self.assertIn("时间看板", html)
+            self.assertIn("见时 (Jian Shi)", html)
+            self.assertIn("见时", html)
+            self.assertNotIn("时间看板", html)
             self.assertIn("数据来自本机", html)
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/dashboard?view=today") as response:
             payload = json.loads(response.read().decode("utf-8"))

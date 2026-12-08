@@ -63,7 +63,7 @@ def _insert(conn, name, start, end, seconds):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="写入或清除时间看板的本机演示数据")
+    parser = argparse.ArgumentParser(description="写入或清除见时的本机演示数据")
     parser.add_argument("--db", default=None)
     parser.add_argument("--clear", action="store_true", help="只删除 origin=demo 的行")
     args = parser.parse_args(argv)

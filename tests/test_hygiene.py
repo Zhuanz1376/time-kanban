@@ -39,8 +39,10 @@ class HygieneTests(unittest.TestCase):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
         js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-        for phrase in ("时间看板", "数据来自本机", "今日", "本周", "本月", "工作", "学习", "娱乐", "其他"):
+        for phrase in ("见时", "数据来自本机", "今日", "本周", "本月", "工作", "学习", "娱乐", "其他"):
             self.assertIn(phrase, html + js)
+        self.assertIn("见时 (Jian Shi)", html)
+        self.assertNotIn("时间看板", html + js)
         self.assertNotIn("支付成功", html + js + css)
         self.assertNotIn("chart.js", (html + js).lower())
         self.assertNotIn("gsap", (html + js).lower())

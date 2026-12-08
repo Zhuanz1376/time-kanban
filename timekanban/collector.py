@@ -129,7 +129,7 @@ def cli(argv, platform=None):
     system = platform or sys.platform
     if system != "darwin":
         return 2, (
-            f"时间看板采集器只能在 macOS 上读取前台应用。当前系统是 {system}。"
+            f"见时采集器只能在 macOS 上读取前台应用。当前系统是 {system}。"
             "看板可以在这台电脑上打开，但这个系统没有前台应用接口。"
         )
     return run(argv), ""

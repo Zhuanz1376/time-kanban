@@ -149,7 +149,7 @@ def _resolve_static(root, path):
 
 def main(argv=None):
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-    parser = argparse.ArgumentParser(description="在本机打开时间看板")
+    parser = argparse.ArgumentParser(description="在本机打开见时")
     parser.add_argument("--host", default=os.environ.get("TIMEKANBAN_HOST") or "127.0.0.1")
     parser.add_argument("--port", type=int, default=int(os.environ.get("TIMEKANBAN_PORT") or "8765"))
     parser.add_argument("--db", default=None)
@@ -161,7 +161,7 @@ def main(argv=None):
     conn = connect(path)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(conn))
     shown = "127.0.0.1" if args.host == "localhost" else args.host
-    print(f"时间看板已在本机启动：http://{shown}:{args.port}")
+    print(f"见时已在本机启动：http://{shown}:{args.port}")
     print(f"数据库：{path}")
     print("只监听回环地址，用量数据不会上传。Ctrl+C 停止。")
     try:

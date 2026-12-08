@@ -56,7 +56,7 @@ final class PetApp: NSObject, NSApplicationDelegate {
         let panel = makePanel(frame: frame)
         panel.backgroundColor = NSColor(calibratedRed: 0.07, green: 0.07, blue: 0.06, alpha: 0.96)
         let root = NSView(frame: NSRect(origin: .zero, size: frame.size))
-        let title = NSTextField(labelWithString: "时间看板")
+        let title = NSTextField(labelWithString: "见时")
         title.frame = NSRect(x: 16, y: 244, width: 200, height: 22)
         title.textColor = NSColor(calibratedWhite: 0.96, alpha: 1)
         title.font = NSFont.systemFont(ofSize: 15, weight: .medium)
@@ -112,7 +112,7 @@ final class PetApp: NSObject, NSApplicationDelegate {
     static func replyLine(_ data: Data?) -> String {
         guard let data = data,
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return "看板没开着。先在本机跑着时间看板。"
+            return "看板没开着。先在本机跑着见时。"
         }
         let generated = object["generated"] as? Bool ?? false
         if generated, let text = object["text"] as? String, !text.isEmpty {
